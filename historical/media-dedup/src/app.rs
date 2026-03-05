@@ -27,6 +27,7 @@ struct FileEntry {
     path: PathBuf,
     size: u64,
     is_protected: bool,
+    is_selected: bool,
 }
 
 // Hash size to max hamming distance mapping (from czkawka)
@@ -140,6 +141,7 @@ impl eframe::App for MediaDedupApp {
                                 path: file.path,
                                 size: file.size,
                                 is_protected,
+                                is_selected: false,
                             });
                         }
                     }
@@ -147,23 +149,44 @@ impl eframe::App for MediaDedupApp {
             }
             
             ui.separator();
-            ui.label(self.i18n.t("file_list"));
+            ui.horizontal(|ui| {
+                ui.label(self.i18n.t("file_list"));
+                let selected_count = self.results.iter().filter(|e| e.is_selected).count();
+                ui.label(format!("{} {} | {} {}",
+                    self.i18n.t("total_files"), self.results.len(),
+                    self.i18n.t("selected_files"), selected_count));
+            });
+            ui.horizontal(|ui| {
+                if ui.button(self.i18n.t("select_all")).clicked() {
+                    for entry in &mut self.results {
+                        entry.is_selected = true;
+                    }
+                }
+                if ui.button(self.i18n.t("deselect_all")).clicked() {
+                    for entry in &mut self.results {
+                        entry.is_selected = false;
+                    }
+                }
+            });
             let mut load_preview_path = None;
             ScrollArea::vertical().show(ui, |ui| {
-                for (i, entry) in self.results.iter().enumerate() {
+                for (i, entry) in self.results.iter_mut().enumerate() {
                     let color = if entry.is_protected {
                         Color32::from_rgb(100, 200, 100)
                     } else {
                         Color32::WHITE
                     };
 
-                    if ui.selectable_label(
-                        self.selected == Some(i),
-                        RichText::new(entry.path.display().to_string()).color(color)
-                    ).clicked() {
-                        self.selected = Some(i);
-                        load_preview_path = Some(entry.path.clone());
-                    }
+                    ui.horizontal(|ui| {
+                        ui.checkbox(&mut entry.is_selected, "");
+                        if ui.selectable_label(
+                            self.selected == Some(i),
+                            RichText::new(format!("{} ({})", entry.path.display(), format_size(entry.size))).color(color)
+                        ).clicked() {
+                            self.selected = Some(i);
+                            load_preview_path = Some(entry.path.clone());
+                        }
+                    });
                 }
             });
 
@@ -176,42 +199,50 @@ impl eframe::App for MediaDedupApp {
             ui.text_edit_singleline(&mut self.move_to_path);
 
             if ui.button(self.i18n.t("protect_file")).clicked() {
-                if let Some(i) = self.selected {
-                    self.protected.protect(self.results[i].path.clone());
-                    self.results[i].is_protected = true;
-                }
-            }
-            if ui.button(self.i18n.t("unprotect_file")).clicked() {
-                if let Some(i) = self.selected {
-                    self.protected.unprotect(&self.results[i].path);
-                    self.results[i].is_protected = false;
-                }
-            }
-            if ui.button(self.i18n.t("delete_file")).clicked() {
-                if let Some(i) = self.selected {
-                    if !self.results[i].is_protected {
-                        if trash::delete(&self.results[i].path).is_ok() {
-                            self.results.remove(i);
-                            self.selected = None;
-                            self.preview_texture = None;
-                        }
+                for entry in &mut self.results {
+                    if entry.is_selected {
+                        self.protected.protect(entry.path.clone());
+                        entry.is_protected = true;
                     }
                 }
             }
+            if ui.button(self.i18n.t("unprotect_file")).clicked() {
+                for entry in &mut self.results {
+                    if entry.is_selected {
+                        self.protected.unprotect(&entry.path);
+                        entry.is_protected = false;
+                    }
+                }
+            }
+            if ui.button(self.i18n.t("delete_file")).clicked() {
+                self.results.retain(|entry| {
+                    if entry.is_selected && !entry.is_protected {
+                        trash::delete(&entry.path).is_ok();
+                        false
+                    } else {
+                        true
+                    }
+                });
+                self.selected = None;
+                self.preview_texture = None;
+            }
             if ui.button(self.i18n.t("move_file")).clicked() {
-                if let Some(i) = self.selected {
-                    if !self.results[i].is_protected && !self.move_to_path.is_empty() {
-                        let dest = PathBuf::from(&self.move_to_path);
-                        if dest.is_dir() {
-                            if let Some(filename) = self.results[i].path.file_name() {
-                                let dest_file = dest.join(filename);
-                                if std::fs::rename(&self.results[i].path, &dest_file).is_ok() {
-                                    self.results.remove(i);
-                                    self.selected = None;
-                                    self.preview_texture = None;
+                if !self.move_to_path.is_empty() {
+                    let dest = PathBuf::from(&self.move_to_path);
+                    if dest.is_dir() {
+                        self.results.retain(|entry| {
+                            if entry.is_selected && !entry.is_protected {
+                                if let Some(filename) = entry.path.file_name() {
+                                    let dest_file = dest.join(filename);
+                                    if std::fs::rename(&entry.path, &dest_file).is_ok() {
+                                        return false;
+                                    }
                                 }
                             }
-                        }
+                            true
+                        });
+                        self.selected = None;
+                        self.preview_texture = None;
                     }
                 }
             }
@@ -242,6 +273,22 @@ impl MediaDedupApp {
         } else {
             self.preview_texture = None;
         }
+    }
+}
+
+fn format_size(bytes: u64) -> String {
+    const KB: u64 = 1024;
+    const MB: u64 = KB * 1024;
+    const GB: u64 = MB * 1024;
+
+    if bytes >= GB {
+        format!("{:.2} GB", bytes as f64 / GB as f64)
+    } else if bytes >= MB {
+        format!("{:.2} MB", bytes as f64 / MB as f64)
+    } else if bytes >= KB {
+        format!("{:.2} KB", bytes as f64 / KB as f64)
+    } else {
+        format!("{} B", bytes)
     }
 }
 

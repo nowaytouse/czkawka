@@ -1,5 +1,7 @@
 use egui::{Color32, RichText, ScrollArea};
 use std::path::PathBuf;
+use crate::i18n::{I18n, Lang};
+use crate::scanner;
 
 pub struct MediaDedupApp {
     hash_type: usize,
@@ -10,6 +12,8 @@ pub struct MediaDedupApp {
     results: Vec<FileEntry>,
     selected: Option<usize>,
     protected: std::collections::HashSet<PathBuf>,
+    i18n: I18n,
+    current_lang: Lang,
 }
 
 struct FileEntry {
@@ -18,13 +22,54 @@ struct FileEntry {
     is_protected: bool,
 }
 
+// Hash size to max hamming distance mapping (from czkawka)
+const HASH_SIZES: [u32; 10] = [8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096];
+const MAX_DISTANCES: [[u32; 6]; 10] = [
+    [1, 2, 5, 7, 14, 40],
+    [2, 5, 15, 30, 40, 40],
+    [4, 10, 20, 40, 40, 40],
+    [6, 20, 40, 40, 40, 40],
+    [10, 30, 60, 100, 150, 200],
+    [20, 60, 120, 200, 300, 400],
+    [40, 120, 240, 400, 600, 800],
+    [80, 240, 480, 800, 1200, 1600],
+    [160, 480, 960, 1600, 2400, 3200],
+    [320, 960, 1920, 3200, 4800, 6400],
+];
+
+fn get_max_distance_for_size(hash_size: u32) -> u32 {
+    HASH_SIZES.iter()
+        .position(|&s| s == hash_size)
+        .and_then(|i| MAX_DISTANCES.get(i))
+        .map(|arr| *arr.last().unwrap())
+        .unwrap_or(40)
+}
+
 impl eframe::App for MediaDedupApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        let max_dist = get_max_distance_for_size(self.hash_size);
+        if self.max_distance > max_dist {
+            self.max_distance = max_dist;
+        }
+
+        egui::TopBottomPanel::top("top_panel").show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                if ui.button("English").clicked() {
+                    self.current_lang = Lang::En;
+                    self.i18n = I18n::new(Lang::En);
+                }
+                if ui.button("简体中文").clicked() {
+                    self.current_lang = Lang::Zh;
+                    self.i18n = I18n::new(Lang::Zh);
+                }
+            });
+        });
+
         egui::SidePanel::left("controls").min_width(300.0).show(ctx, |ui| {
-            ui.heading("相似图片扫描");
+            ui.heading(self.i18n.t("similar_images"));
             ui.separator();
             
-            ui.label("哈希算法:");
+            ui.label(self.i18n.t("hash_algorithm"));
             egui::ComboBox::from_id_salt("hash_type")
                 .selected_text(["Mean", "Gradient", "Blockhash", "VertGradient", "DoubleGradient"][self.hash_type])
                 .show_ui(ui, |ui| {
@@ -35,18 +80,40 @@ impl eframe::App for MediaDedupApp {
                     ui.selectable_value(&mut self.hash_type, 4, "DoubleGradient");
                 });
             
-            ui.add(egui::Slider::new(&mut self.hash_size, 8..=8062).text("哈希大小"));
-            ui.add(egui::Slider::new(&mut self.max_distance, 0..=64).text("汉明距离"));
-            ui.add(egui::Slider::new(&mut self.size_ratio, 0.0..=1.0).text("文件比率"));
+            egui::ComboBox::from_id_salt("hash_size")
+                .selected_text(format!("{}", self.hash_size))
+                .show_ui(ui, |ui| {
+                    for &size in &HASH_SIZES {
+                        ui.selectable_value(&mut self.hash_size, size, format!("{}", size));
+                    }
+                });
+            
+            ui.add(egui::Slider::new(&mut self.max_distance, 0..=max_dist)
+                .text(format!("{} (max: {})", self.i18n.t("max_distance"), max_dist)));
+            ui.add(egui::Slider::new(&mut self.size_ratio, 0.0..=1.0).text(self.i18n.t("size_ratio")));
             
             ui.separator();
             ui.text_edit_singleline(&mut self.scan_path);
-            if ui.button("扫描").clicked() {
-                // TODO: 调用czkawka_core扫描
+            if ui.button(self.i18n.t("scan")).clicked() {
+                if !self.scan_path.is_empty() {
+                    let path = PathBuf::from(&self.scan_path);
+                    let result = scanner::scan_similar_images(vec![path], self.hash_size, self.max_distance);
+                    self.results.clear();
+                    for group in result.groups {
+                        for file in group {
+                            let is_protected = self.protected.contains(&file.path);
+                            self.results.push(FileEntry {
+                                path: file.path,
+                                size: file.size,
+                                is_protected,
+                            });
+                        }
+                    }
+                }
             }
             
             ui.separator();
-            ui.label("文件列表:");
+            ui.label(self.i18n.t("file_list"));
             ScrollArea::vertical().show(ui, |ui| {
                 for (i, entry) in self.results.iter().enumerate() {
                     let color = if entry.is_protected {
@@ -65,19 +132,24 @@ impl eframe::App for MediaDedupApp {
             });
             
             ui.separator();
-            if ui.button("保护选中文件").clicked() {
+            if ui.button(self.i18n.t("protect_file")).clicked() {
                 if let Some(i) = self.selected {
                     self.protected.insert(self.results[i].path.clone());
                     self.results[i].is_protected = true;
                 }
             }
+            if ui.button(self.i18n.t("unprotect_file")).clicked() {
+                if let Some(i) = self.selected {
+                    self.protected.remove(&self.results[i].path);
+                    self.results[i].is_protected = false;
+                }
+            }
         });
         
         egui::CentralPanel::default().show(ctx, |ui| {
-            ui.heading("预览");
+            ui.heading(self.i18n.t("preview"));
             if let Some(i) = self.selected {
-                ui.label(format!("文件: {}", self.results[i].path.display()));
-                // TODO: 显示图片预览
+                ui.label(format!("{} {}", self.i18n.t("file"), self.results[i].path.display()));
             }
         });
     }
@@ -94,6 +166,8 @@ impl Default for MediaDedupApp {
             results: Vec::new(),
             selected: None,
             protected: std::collections::HashSet::new(),
+            current_lang: Lang::En,
+            i18n: I18n::new(Lang::En),
         }
     }
 }

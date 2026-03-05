@@ -1,0 +1,48 @@
+pub struct I18n {
+    lang: Lang,
+}
+
+#[derive(Clone, Copy)]
+pub enum Lang {
+    En,
+    Zh,
+}
+
+impl I18n {
+    pub fn new(lang: Lang) -> Self {
+        Self { lang }
+    }
+    
+    pub fn t(&self, key: &str) -> &'static str {
+        match self.lang {
+            Lang::En => match key {
+                "similar_images" => "Similar Images",
+                "hash_algorithm" => "Hash Algorithm:",
+                "hash_size" => "Hash Size",
+                "max_distance" => "Max Distance",
+                "size_ratio" => "Size Ratio",
+                "scan" => "Scan",
+                "file_list" => "File List:",
+                "protect_file" => "Protect Selected",
+                "unprotect_file" => "Unprotect Selected",
+                "preview" => "Preview",
+                "file" => "File:",
+                _ => "",
+            },
+            Lang::Zh => match key {
+                "similar_images" => "相似图片扫描",
+                "hash_algorithm" => "哈希算法:",
+                "hash_size" => "哈希大小",
+                "max_distance" => "汉明距离",
+                "size_ratio" => "文件比率",
+                "scan" => "扫描",
+                "file_list" => "文件列表:",
+                "protect_file" => "保护选中文件",
+                "unprotect_file" => "取消保护",
+                "preview" => "预览",
+                "file" => "文件:",
+                _ => "",
+            },
+        }
+    }
+}

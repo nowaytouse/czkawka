@@ -9,8 +9,12 @@ pub struct MediaDedupApp {
     hash_size: u32,
     max_distance: u32,
     size_ratio: f32,
-    scan_path: String,
+    scan_paths: Vec<String>,
+    reference_paths: Vec<String>,
+    current_scan_path: String,
+    current_ref_path: String,
     move_to_path: String,
+    ignore_same_size: bool,
     results: Vec<FileEntry>,
     selected: Option<usize>,
     protected: ProtectedFiles,
@@ -94,14 +98,40 @@ impl eframe::App for MediaDedupApp {
             ui.add(egui::Slider::new(&mut self.max_distance, 0..=max_dist)
                 .text(format!("{} (max: {})", self.i18n.t("max_distance"), max_dist)));
             ui.add(egui::Slider::new(&mut self.size_ratio, 0.0..=1.0).text(self.i18n.t("size_ratio")));
+            ui.checkbox(&mut self.ignore_same_size, self.i18n.t("ignore_same_size"));
 
             ui.separator();
-            ui.label(self.i18n.t("scan_path"));
-            ui.text_edit_singleline(&mut self.scan_path);
+            ui.label(self.i18n.t("scan_paths"));
+            for path in &self.scan_paths {
+                ui.label(format!("• {}", path));
+            }
+            ui.horizontal(|ui| {
+                ui.text_edit_singleline(&mut self.current_scan_path);
+                if ui.button(self.i18n.t("add_path")).clicked() && !self.current_scan_path.is_empty() {
+                    self.scan_paths.push(self.current_scan_path.clone());
+                    self.current_scan_path.clear();
+                }
+                if ui.button(self.i18n.t("clear_paths")).clicked() {
+                    self.scan_paths.clear();
+                }
+            });
+
+            ui.label(self.i18n.t("reference_paths"));
+            for path in &self.reference_paths {
+                ui.label(format!("• {}", path));
+            }
+            ui.horizontal(|ui| {
+                ui.text_edit_singleline(&mut self.current_ref_path);
+                if ui.button(self.i18n.t("add_ref_path")).clicked() && !self.current_ref_path.is_empty() {
+                    self.reference_paths.push(self.current_ref_path.clone());
+                    self.current_ref_path.clear();
+                }
+            });
+
             if ui.button(self.i18n.t("scan")).clicked() {
-                if !self.scan_path.is_empty() {
-                    let path = PathBuf::from(&self.scan_path);
-                    let result = scanner::scan_similar_images(vec![path], self.hash_size, self.max_distance);
+                if !self.scan_paths.is_empty() {
+                    let paths: Vec<PathBuf> = self.scan_paths.iter().map(PathBuf::from).collect();
+                    let result = scanner::scan_similar_images(paths, self.hash_size, self.max_distance);
                     self.results.clear();
                     for group in result.groups {
                         for file in group {
@@ -222,8 +252,12 @@ impl Default for MediaDedupApp {
             hash_size: 8,
             max_distance: 5,
             size_ratio: 0.9,
-            scan_path: String::new(),
+            scan_paths: Vec::new(),
+            reference_paths: Vec::new(),
+            current_scan_path: String::new(),
+            current_ref_path: String::new(),
             move_to_path: String::new(),
+            ignore_same_size: false,
             results: Vec::new(),
             selected: None,
             protected: ProtectedFiles::load(),

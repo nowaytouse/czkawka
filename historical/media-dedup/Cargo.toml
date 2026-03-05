@@ -4,16 +4,15 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-gtk4 = "0.11"
+eframe = "0.31"
+egui = "0.31"
+egui_extras = { version = "0.31", features = ["image"] }
 image = "0.25"
-walkdir = "2.5"
-rayon = "1.10"
-blake3 = "1.5"
-log = "0.4"
-env_logger = "0.11"
+czkawka_core = { git = "https://github.com/qarmin/czkawka.git" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-crossbeam-channel = "0.5"
+log = "0.4"
+env_logger = "0.11"
 
 [profile.release]
 opt-level = 3

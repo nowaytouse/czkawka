@@ -1,72 +1,82 @@
 use std::path::PathBuf;
-use image::GenericImageView;
 use rayon::prelude::*;
 use walkdir::WalkDir;
+use super::image_hash::{HashType, compute_hash, hamming_distance};
 
-pub struct SimilarImage {
+pub struct ImageResult {
     pub path: PathBuf,
-    pub hash: u64,
+    pub hash: Vec<u8>,
 }
 
-pub fn find_similar_images(dirs: &[PathBuf]) -> Vec<Vec<SimilarImage>> {
+#[derive(Debug)]
+pub struct ScanConfig {
+    pub hash_type: HashType,
+    pub hash_size: u32,
+    pub max_distance: u32,
+}
+
+impl Default for ScanConfig {
+    fn default() -> Self {
+        Self {
+            hash_type: HashType::Mean,
+            hash_size: 8,
+            max_distance: 5,
+        }
+    }
+}
+
+pub fn find_similar_images(dirs: &[PathBuf], config: &ScanConfig) -> Vec<Vec<ImageResult>> {
     let images: Vec<_> = dirs.par_iter()
-        .flat_map(|dir| {
-            WalkDir::new(dir).into_iter()
-                .filter_map(|e| e.ok())
-                .filter(|e| e.file_type().is_file())
-                .filter(|e| is_image(e.path()))
-                .filter_map(|e| compute_hash(e.path().to_path_buf()))
-                .collect::<Vec<_>>()
-        })
+        .flat_map(|dir| scan_directory(dir, config))
         .collect();
     
-    group_similar(images)
+    group_similar(images, config.max_distance)
+}
+
+fn scan_directory(dir: &PathBuf, config: &ScanConfig) -> Vec<ImageResult> {
+    WalkDir::new(dir)
+        .into_iter()
+        .filter_map(|e| e.ok())
+        .filter(|e| e.file_type().is_file() && is_image(e.path()))
+        .filter_map(|e| compute_image_hash(e.path().to_path_buf(), config))
+        .collect()
 }
 
 fn is_image(path: &std::path::Path) -> bool {
     path.extension()
         .and_then(|s| s.to_str())
-        .map(|s| matches!(s.to_lowercase().as_str(), "jpg" | "jpeg" | "png" | "webp"))
+        .map(|s| matches!(s.to_lowercase().as_str(), "jpg" | "jpeg" | "png" | "webp" | "bmp"))
         .unwrap_or(false)
 }
 
-fn compute_hash(path: PathBuf) -> Option<SimilarImage> {
+fn compute_image_hash(path: PathBuf, config: &ScanConfig) -> Option<ImageResult> {
     let img = image::open(&path).ok()?;
-    let hash = simple_hash(&img);
-    Some(SimilarImage { path, hash })
+    let hash = compute_hash(&img, config.hash_type, config.hash_size);
+    Some(ImageResult { path, hash })
 }
 
-fn simple_hash(img: &image::DynamicImage) -> u64 {
-    let img = img.resize(8, 8, image::imageops::FilterType::Nearest).to_luma8();
-    let avg = img.pixels().map(|p| p[0] as u64).sum::<u64>() / 64;
-    img.pixels().enumerate().fold(0u64, |hash, (i, p)| {
-        hash | (if p[0] as u64 > avg { 1 } else { 0 }) << i
-    })
-}
-
-fn group_similar(images: Vec<SimilarImage>) -> Vec<Vec<SimilarImage>> {
+fn group_similar(images: Vec<ImageResult>, max_distance: u32) -> Vec<Vec<ImageResult>> {
     let mut groups = Vec::new();
     let mut used = vec![false; images.len()];
     
     for i in 0..images.len() {
         if used[i] { continue; }
-        let mut group = vec![images[i].path.clone()];
+        let mut group = vec![i];
         used[i] = true;
         
         for j in (i + 1)..images.len() {
-            if !used[j] && hamming_distance(images[i].hash, images[j].hash) < 5 {
-                group.push(images[j].path.clone());
+            if !used[j] && hamming_distance(&images[i].hash, &images[j].hash) <= max_distance {
+                group.push(j);
                 used[j] = true;
             }
         }
         
         if group.len() > 1 {
-            groups.push(group.into_iter().map(|path| SimilarImage { path, hash: images[i].hash }).collect());
+            groups.push(group.into_iter().map(|idx| ImageResult {
+                path: images[idx].path.clone(),
+                hash: images[idx].hash.clone(),
+            }).collect());
         }
     }
     groups
-}
-
-fn hamming_distance(a: u64, b: u64) -> u32 {
-    (a ^ b).count_ones()
 }

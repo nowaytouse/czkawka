@@ -41,7 +41,7 @@ pub fn build_ui(app: &Application) {
         println!("Scanning for similar videos...");
         let dirs = vec![PathBuf::from(".")];
         let results = crate::scanner::similar_videos::find_similar_videos(&dirs);
-        println!("Found  similar video groups", results.len());
+        println!("Found {} similar video groups", results.len());
     });
 
     vbox.append(&btn_duplicates);

@@ -2,9 +2,19 @@ use egui::{Color32, RichText, ScrollArea, TextureHandle};
 use std::path::PathBuf;
 use crate::i18n::{I18n, Lang};
 use crate::scanner;
+use crate::duplicate;
 use crate::protection::ProtectedFiles;
+use crate::safety;
+use crate::settings::{Settings, ThreadCount};
+
+#[derive(PartialEq, Clone, Copy)]
+enum ScanMode {
+    SimilarImages,
+    ExactDuplicates,
+}
 
 pub struct MediaDedupApp {
+    scan_mode: ScanMode,
     hash_type: usize,
     hash_size: u32,
     max_distance: u32,
@@ -21,6 +31,9 @@ pub struct MediaDedupApp {
     i18n: I18n,
     current_lang: Lang,
     preview_texture: Option<TextureHandle>,
+    error_message: String,
+    settings: Settings,
+    show_settings: bool,
 }
 
 struct FileEntry {
@@ -70,36 +83,87 @@ impl eframe::App for MediaDedupApp {
                     self.current_lang = Lang::Zh;
                     self.i18n = I18n::new(Lang::Zh);
                 }
+                ui.separator();
+                if ui.button("⚙️ Settings").clicked() {
+                    self.show_settings = !self.show_settings;
+                }
             });
         });
 
         egui::SidePanel::left("controls").min_width(300.0).show(ctx, |ui| {
             ui.heading(self.i18n.t("similar_images"));
             ui.separator();
-            
-            ui.label(self.i18n.t("hash_algorithm"));
-            egui::ComboBox::from_id_salt("hash_type")
-                .selected_text(["Mean", "Gradient", "Blockhash", "VertGradient", "DoubleGradient"][self.hash_type])
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut self.hash_type, 0, "Mean");
-                    ui.selectable_value(&mut self.hash_type, 1, "Gradient");
-                    ui.selectable_value(&mut self.hash_type, 2, "Blockhash");
-                    ui.selectable_value(&mut self.hash_type, 3, "VertGradient");
-                    ui.selectable_value(&mut self.hash_type, 4, "DoubleGradient");
-                });
-            
-            egui::ComboBox::from_id_salt("hash_size")
-                .selected_text(format!("{}", self.hash_size))
-                .show_ui(ui, |ui| {
-                    for &size in &HASH_SIZES {
-                        ui.selectable_value(&mut self.hash_size, size, format!("{}", size));
+
+            if self.show_settings {
+                ui.heading("Settings");
+                ui.separator();
+
+                ui.label("Thread Count:");
+                let is_auto = matches!(self.settings.thread_count, ThreadCount::Auto);
+                let mut thread_value = match self.settings.thread_count {
+                    ThreadCount::Auto => Settings::max_threads(),
+                    ThreadCount::Manual(n) => n,
+                };
+
+                ui.horizontal(|ui| {
+                    if ui.radio(is_auto, "Auto").clicked() {
+                        self.settings.thread_count = ThreadCount::Auto;
+                        self.settings.save();
+                    }
+                    if ui.radio(!is_auto, "Manual").clicked() {
+                        self.settings.thread_count = ThreadCount::Manual(num_cpus::get());
+                        self.settings.save();
                     }
                 });
-            
-            ui.add(egui::Slider::new(&mut self.max_distance, 0..=max_dist)
-                .text(format!("{} (max: {})", self.i18n.t("max_distance"), max_dist)));
-            ui.add(egui::Slider::new(&mut self.size_ratio, 0.0..=1.0).text(self.i18n.t("size_ratio")));
-            ui.checkbox(&mut self.ignore_same_size, self.i18n.t("ignore_same_size"));
+
+                if !is_auto {
+                    if ui.add(egui::Slider::new(&mut thread_value, 1..=Settings::max_threads()).text("Threads")).changed() {
+                        self.settings.thread_count = ThreadCount::Manual(thread_value);
+                        self.settings.save();
+                    }
+                }
+
+                ui.label(format!("Current: {} threads", self.settings.get_thread_count()));
+                ui.separator();
+
+                if ui.button("Close Settings").clicked() {
+                    self.show_settings = false;
+                }
+                return;
+            }
+
+            ui.label(self.i18n.t("scan_mode"));
+            ui.horizontal(|ui| {
+                ui.radio_value(&mut self.scan_mode, ScanMode::SimilarImages, self.i18n.t("similar_images"));
+                ui.radio_value(&mut self.scan_mode, ScanMode::ExactDuplicates, self.i18n.t("exact_duplicates"));
+            });
+            ui.separator();
+
+            if self.scan_mode == ScanMode::SimilarImages {
+                ui.label(self.i18n.t("hash_algorithm"));
+                egui::ComboBox::from_id_salt("hash_type")
+                    .selected_text(["Mean", "Gradient", "Blockhash", "VertGradient", "DoubleGradient"][self.hash_type])
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut self.hash_type, 0, "Mean");
+                        ui.selectable_value(&mut self.hash_type, 1, "Gradient");
+                        ui.selectable_value(&mut self.hash_type, 2, "Blockhash");
+                        ui.selectable_value(&mut self.hash_type, 3, "VertGradient");
+                        ui.selectable_value(&mut self.hash_type, 4, "DoubleGradient");
+                    });
+
+                egui::ComboBox::from_id_salt("hash_size")
+                    .selected_text(format!("{}", self.hash_size))
+                    .show_ui(ui, |ui| {
+                        for &size in &HASH_SIZES {
+                            ui.selectable_value(&mut self.hash_size, size, format!("{}", size));
+                        }
+                    });
+
+                ui.add(egui::Slider::new(&mut self.max_distance, 0..=max_dist)
+                    .text(format!("{} (max: {})", self.i18n.t("max_distance"), max_dist)));
+                ui.add(egui::Slider::new(&mut self.size_ratio, 0.0..=1.0).text(self.i18n.t("size_ratio")));
+                ui.checkbox(&mut self.ignore_same_size, self.i18n.t("ignore_same_size"));
+            }
 
             ui.separator();
             ui.label(self.i18n.t("scan_paths"));
@@ -130,22 +194,43 @@ impl eframe::App for MediaDedupApp {
             });
 
             if ui.button(self.i18n.t("scan")).clicked() {
+                self.error_message.clear();
                 if !self.scan_paths.is_empty() {
                     let paths: Vec<PathBuf> = self.scan_paths.iter().map(PathBuf::from).collect();
-                    let result = scanner::scan_similar_images(paths, self.hash_size, self.max_distance);
-                    self.results.clear();
-                    for group in result.groups {
-                        for file in group {
-                            let is_protected = self.protected.is_protected(&file.path);
-                            self.results.push(FileEntry {
-                                path: file.path,
-                                size: file.size,
-                                is_protected,
-                                is_selected: false,
-                            });
+
+                    // Safety check
+                    if let Err(e) = safety::validate_scan_paths(&paths) {
+                        self.error_message = e;
+                        log::warn!(target: "scan", "Scan blocked: {}", self.error_message);
+                    } else {
+                        log::info!(target: "scan", "Starting {} scan of {} paths",
+                            if self.scan_mode == ScanMode::SimilarImages { "similar images" } else { "exact duplicates" },
+                            paths.len());
+
+                        let groups = match self.scan_mode {
+                            ScanMode::SimilarImages => scanner::scan_similar_images(paths, self.hash_size, self.max_distance).groups,
+                            ScanMode::ExactDuplicates => duplicate::scan_duplicates(paths).groups,
+                        };
+
+                        self.results.clear();
+                        for group in groups {
+                            for file in group {
+                                let is_protected = self.protected.is_protected(&file.path);
+                                self.results.push(FileEntry {
+                                    path: file.path,
+                                    size: file.size,
+                                    is_protected,
+                                    is_selected: false,
+                                });
+                            }
                         }
+                        log::info!(target: "scan", "Scan complete: {} files found", self.results.len());
                     }
                 }
+            }
+
+            if !self.error_message.is_empty() {
+                ui.colored_label(Color32::RED, &self.error_message);
             }
             
             ui.separator();
@@ -199,48 +284,78 @@ impl eframe::App for MediaDedupApp {
             ui.text_edit_singleline(&mut self.move_to_path);
 
             if ui.button(self.i18n.t("protect_file")).clicked() {
+                let mut count = 0;
                 for entry in &mut self.results {
                     if entry.is_selected {
                         self.protected.protect(entry.path.clone());
                         entry.is_protected = true;
+                        count += 1;
                     }
+                }
+                if count > 0 {
+                    log::info!(target: "protect", "Protected {} file(s)", count);
                 }
             }
             if ui.button(self.i18n.t("unprotect_file")).clicked() {
+                let mut count = 0;
                 for entry in &mut self.results {
                     if entry.is_selected {
                         self.protected.unprotect(&entry.path);
                         entry.is_protected = false;
+                        count += 1;
                     }
+                }
+                if count > 0 {
+                    log::info!(target: "protect", "Unprotected {} file(s)", count);
                 }
             }
             if ui.button(self.i18n.t("delete_file")).clicked() {
+                let mut count = 0;
                 self.results.retain(|entry| {
                     if entry.is_selected && !entry.is_protected {
-                        trash::delete(&entry.path).is_ok();
-                        false
+                        if let Err(e) = trash::delete(&entry.path) {
+                            log::error!("Failed to delete {}: {}", entry.path.display(), e);
+                            true
+                        } else {
+                            count += 1;
+                            false
+                        }
                     } else {
                         true
                     }
                 });
+                if count > 0 {
+                    log::info!(target: "delete", "Deleted {} file(s)", count);
+                }
                 self.selected = None;
                 self.preview_texture = None;
             }
             if ui.button(self.i18n.t("move_file")).clicked() {
                 if !self.move_to_path.is_empty() {
                     let dest = PathBuf::from(&self.move_to_path);
-                    if dest.is_dir() {
+                    if !dest.is_dir() {
+                        log::warn!("Move destination is not a directory: {}", dest.display());
+                    } else if let Err(e) = safety::validate_scan_paths(&[dest.clone()]) {
+                        log::warn!("Unsafe move destination: {}", e);
+                    } else {
+                        let mut count = 0;
                         self.results.retain(|entry| {
                             if entry.is_selected && !entry.is_protected {
                                 if let Some(filename) = entry.path.file_name() {
                                     let dest_file = dest.join(filename);
-                                    if std::fs::rename(&entry.path, &dest_file).is_ok() {
-                                        return false;
+                                    if let Err(e) = std::fs::rename(&entry.path, &dest_file) {
+                                        log::error!("Failed to move {}: {}", entry.path.display(), e);
+                                        return true;
                                     }
+                                    count += 1;
+                                    return false;
                                 }
                             }
                             true
                         });
+                        if count > 0 {
+                            log::info!(target: "move", "Moved {} file(s) to {}", count, dest.display());
+                        }
                         self.selected = None;
                         self.preview_texture = None;
                     }
@@ -276,25 +391,10 @@ impl MediaDedupApp {
     }
 }
 
-fn format_size(bytes: u64) -> String {
-    const KB: u64 = 1024;
-    const MB: u64 = KB * 1024;
-    const GB: u64 = MB * 1024;
-
-    if bytes >= GB {
-        format!("{:.2} GB", bytes as f64 / GB as f64)
-    } else if bytes >= MB {
-        format!("{:.2} MB", bytes as f64 / MB as f64)
-    } else if bytes >= KB {
-        format!("{:.2} KB", bytes as f64 / KB as f64)
-    } else {
-        format!("{} B", bytes)
-    }
-}
-
 impl Default for MediaDedupApp {
     fn default() -> Self {
         Self {
+            scan_mode: ScanMode::SimilarImages,
             hash_type: 0,
             hash_size: 8,
             max_distance: 5,
@@ -311,6 +411,9 @@ impl Default for MediaDedupApp {
             current_lang: Lang::En,
             i18n: I18n::new(Lang::En),
             preview_texture: None,
+            error_message: String::new(),
+            settings: Settings::load(),
+            show_settings: false,
         }
     }
 }

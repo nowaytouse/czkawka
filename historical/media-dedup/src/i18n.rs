@@ -17,6 +17,8 @@ impl I18n {
         match self.lang {
             Lang::En => match key {
                 "similar_images" => "Similar Images",
+                "exact_duplicates" => "Exact Duplicates",
+                "scan_mode" => "Scan Mode:",
                 "hash_algorithm" => "Hash Algorithm:",
                 "hash_size" => "Hash Size",
                 "max_distance" => "Similarity Threshold",
@@ -45,7 +47,9 @@ impl I18n {
                 _ => "",
             },
             Lang::Zh => match key {
-                "similar_images" => "相似图片扫描",
+                "similar_images" => "相似图片",
+                "exact_duplicates" => "精确重复",
+                "scan_mode" => "扫描模式:",
                 "hash_algorithm" => "哈希算法:",
                 "hash_size" => "哈希大小",
                 "max_distance" => "相似度阈值",

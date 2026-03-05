@@ -35,6 +35,13 @@ Modern image and video deduplication tool built on czkawka_core with cross-platf
 - Cross-platform (Windows, macOS, Linux)
 - i18n support (English/Chinese)
 
+**Performance & Safety**
+- Thread pool configuration (Auto/Manual)
+- Intelligent memory management
+- Path validation and system directory protection
+- Comprehensive logging with emoji indicators
+- Safe file operations with error handling
+
 ### Installation
 
 ```bash
@@ -89,6 +96,13 @@ MIT
 - 响应式布局
 - 跨平台支持（Windows、macOS、Linux）
 - 国际化支持（英语/简体中文）
+
+**性能与安全**
+- 线程池配置（自动/手动）
+- 智能内存管理
+- 路径验证和系统目录保护
+- 带 emoji 标识的完整日志系统
+- 安全的文件操作和错误处理
 
 ### 安装
 

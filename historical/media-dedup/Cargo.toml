@@ -8,6 +8,8 @@ eframe = "0.31"
 egui = "0.31"
 egui_extras = { version = "0.31", features = ["image"] }
 image = "0.25"
+image_hasher = "2.0"
+blake3 = "1.5"
 czkawka_core = { git = "https://github.com/qarmin/czkawka.git" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
@@ -15,8 +17,15 @@ log = "0.4"
 env_logger = "0.11"
 trash = "5.2"
 dirs = "5.0"
+num_cpus = "1.16"
+rayon = "1.11"
+
+[profile.dev]
+opt-level = 1
+incremental = true
 
 [profile.release]
 opt-level = 3
 lto = true
 codegen-units = 1
+strip = true

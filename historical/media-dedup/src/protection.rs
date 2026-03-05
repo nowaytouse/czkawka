@@ -39,11 +39,7 @@ impl ProtectedFiles {
     pub fn is_protected(&self, path: &Path) -> bool {
         self.files.contains(path)
     }
-    
-    pub fn get_all(&self) -> &HashSet<PathBuf> {
-        &self.files
-    }
-    
+
     fn get_path() -> PathBuf {
         dirs::config_dir()
             .unwrap_or_else(|| PathBuf::from("."))

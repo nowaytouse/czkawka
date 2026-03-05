@@ -181,7 +181,7 @@ impl eframe::App for MediaDedupApp {
                         ui.checkbox(&mut entry.is_selected, "");
                         if ui.selectable_label(
                             self.selected == Some(i),
-                            RichText::new(format!("{} ({})", entry.path.display(), format_size(entry.size))).color(color)
+                            RichText::new(format!("{} ({} bytes)", entry.path.display(), entry.size)).color(color)
                         ).clicked() {
                             self.selected = Some(i);
                             load_preview_path = Some(entry.path.clone());

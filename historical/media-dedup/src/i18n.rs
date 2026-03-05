@@ -25,8 +25,11 @@ impl I18n {
                 "file_list" => "File List:",
                 "protect_file" => "Protect Selected",
                 "unprotect_file" => "Unprotect Selected",
+                "delete_file" => "Delete Selected",
+                "move_file" => "Move Selected",
                 "preview" => "Preview",
                 "file" => "File:",
+                "no_preview" => "No preview available",
                 _ => "",
             },
             Lang::Zh => match key {
@@ -39,8 +42,11 @@ impl I18n {
                 "file_list" => "文件列表:",
                 "protect_file" => "保护选中文件",
                 "unprotect_file" => "取消保护",
+                "delete_file" => "删除选中文件",
+                "move_file" => "移动选中文件",
                 "preview" => "预览",
                 "file" => "文件:",
+                "no_preview" => "无预览",
                 _ => "",
             },
         }

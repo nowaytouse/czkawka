@@ -1,6 +1,7 @@
 mod app;
 mod i18n;
 mod scanner;
+mod protection;
 
 fn main() -> eframe::Result<()> {
     env_logger::init();

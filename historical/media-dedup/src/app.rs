@@ -1,7 +1,8 @@
-use egui::{Color32, RichText, ScrollArea};
+use egui::{Color32, RichText, ScrollArea, TextureHandle};
 use std::path::PathBuf;
 use crate::i18n::{I18n, Lang};
 use crate::scanner;
+use crate::protection::ProtectedFiles;
 
 pub struct MediaDedupApp {
     hash_type: usize,
@@ -11,9 +12,10 @@ pub struct MediaDedupApp {
     scan_path: String,
     results: Vec<FileEntry>,
     selected: Option<usize>,
-    protected: std::collections::HashSet<PathBuf>,
+    protected: ProtectedFiles,
     i18n: I18n,
     current_lang: Lang,
+    preview_texture: Option<TextureHandle>,
 }
 
 struct FileEntry {
@@ -101,7 +103,7 @@ impl eframe::App for MediaDedupApp {
                     self.results.clear();
                     for group in result.groups {
                         for file in group {
-                            let is_protected = self.protected.contains(&file.path);
+                            let is_protected = self.protected.is_protected(&file.path);
                             self.results.push(FileEntry {
                                 path: file.path,
                                 size: file.size,
@@ -114,6 +116,7 @@ impl eframe::App for MediaDedupApp {
             
             ui.separator();
             ui.label(self.i18n.t("file_list"));
+            let mut load_preview_path = None;
             ScrollArea::vertical().show(ui, |ui| {
                 for (i, entry) in self.results.iter().enumerate() {
                     let color = if entry.is_protected {
@@ -121,27 +124,43 @@ impl eframe::App for MediaDedupApp {
                     } else {
                         Color32::WHITE
                     };
-                    
+
                     if ui.selectable_label(
                         self.selected == Some(i),
                         RichText::new(entry.path.display().to_string()).color(color)
                     ).clicked() {
                         self.selected = Some(i);
+                        load_preview_path = Some(entry.path.clone());
                     }
                 }
             });
+
+            if let Some(path) = load_preview_path {
+                self.load_preview(ctx, &path);
+            }
             
             ui.separator();
             if ui.button(self.i18n.t("protect_file")).clicked() {
                 if let Some(i) = self.selected {
-                    self.protected.insert(self.results[i].path.clone());
+                    self.protected.protect(self.results[i].path.clone());
                     self.results[i].is_protected = true;
                 }
             }
             if ui.button(self.i18n.t("unprotect_file")).clicked() {
                 if let Some(i) = self.selected {
-                    self.protected.remove(&self.results[i].path);
+                    self.protected.unprotect(&self.results[i].path);
                     self.results[i].is_protected = false;
+                }
+            }
+            if ui.button(self.i18n.t("delete_file")).clicked() {
+                if let Some(i) = self.selected {
+                    if !self.results[i].is_protected {
+                        if trash::delete(&self.results[i].path).is_ok() {
+                            self.results.remove(i);
+                            self.selected = None;
+                            self.preview_texture = None;
+                        }
+                    }
                 }
             }
         });
@@ -150,8 +169,27 @@ impl eframe::App for MediaDedupApp {
             ui.heading(self.i18n.t("preview"));
             if let Some(i) = self.selected {
                 ui.label(format!("{} {}", self.i18n.t("file"), self.results[i].path.display()));
+                if let Some(texture) = &self.preview_texture {
+                    ui.image(texture);
+                } else {
+                    ui.label(self.i18n.t("no_preview"));
+                }
             }
         });
+    }
+}
+
+impl MediaDedupApp {
+    fn load_preview(&mut self, ctx: &egui::Context, path: &std::path::Path) {
+        if let Ok(img) = image::open(path) {
+            let size = [img.width() as usize, img.height() as usize];
+            let img_buf = img.to_rgba8();
+            let pixels = img_buf.as_flat_samples();
+            let color_image = egui::ColorImage::from_rgba_unmultiplied(size, pixels.as_slice());
+            self.preview_texture = Some(ctx.load_texture("preview", color_image, Default::default()));
+        } else {
+            self.preview_texture = None;
+        }
     }
 }
 
@@ -165,9 +203,10 @@ impl Default for MediaDedupApp {
             scan_path: String::new(),
             results: Vec::new(),
             selected: None,
-            protected: std::collections::HashSet::new(),
+            protected: ProtectedFiles::load(),
             current_lang: Lang::En,
             i18n: I18n::new(Lang::En),
+            preview_texture: None,
         }
     }
 }

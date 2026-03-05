@@ -10,6 +10,7 @@ pub struct MediaDedupApp {
     max_distance: u32,
     size_ratio: f32,
     scan_path: String,
+    move_to_path: String,
     results: Vec<FileEntry>,
     selected: Option<usize>,
     protected: ProtectedFiles,
@@ -93,8 +94,9 @@ impl eframe::App for MediaDedupApp {
             ui.add(egui::Slider::new(&mut self.max_distance, 0..=max_dist)
                 .text(format!("{} (max: {})", self.i18n.t("max_distance"), max_dist)));
             ui.add(egui::Slider::new(&mut self.size_ratio, 0.0..=1.0).text(self.i18n.t("size_ratio")));
-            
+
             ui.separator();
+            ui.label(self.i18n.t("scan_path"));
             ui.text_edit_singleline(&mut self.scan_path);
             if ui.button(self.i18n.t("scan")).clicked() {
                 if !self.scan_path.is_empty() {
@@ -140,6 +142,9 @@ impl eframe::App for MediaDedupApp {
             }
             
             ui.separator();
+            ui.label(self.i18n.t("move_to_path"));
+            ui.text_edit_singleline(&mut self.move_to_path);
+
             if ui.button(self.i18n.t("protect_file")).clicked() {
                 if let Some(i) = self.selected {
                     self.protected.protect(self.results[i].path.clone());
@@ -159,6 +164,23 @@ impl eframe::App for MediaDedupApp {
                             self.results.remove(i);
                             self.selected = None;
                             self.preview_texture = None;
+                        }
+                    }
+                }
+            }
+            if ui.button(self.i18n.t("move_file")).clicked() {
+                if let Some(i) = self.selected {
+                    if !self.results[i].is_protected && !self.move_to_path.is_empty() {
+                        let dest = PathBuf::from(&self.move_to_path);
+                        if dest.is_dir() {
+                            if let Some(filename) = self.results[i].path.file_name() {
+                                let dest_file = dest.join(filename);
+                                if std::fs::rename(&self.results[i].path, &dest_file).is_ok() {
+                                    self.results.remove(i);
+                                    self.selected = None;
+                                    self.preview_texture = None;
+                                }
+                            }
                         }
                     }
                 }
@@ -201,6 +223,7 @@ impl Default for MediaDedupApp {
             max_distance: 5,
             size_ratio: 0.9,
             scan_path: String::new(),
+            move_to_path: String::new(),
             results: Vec::new(),
             selected: None,
             protected: ProtectedFiles::load(),

@@ -57,7 +57,7 @@ export global Settings {
 
     // Allowed subsettings
     // Similar Images
-    in-out property <[string]> similar_images_sub_available_hash_size: ["8", "16", "32", "64"];
+    in-out property <[string]> similar_images_sub_available_hash_size: ["8", "16", "32", "64", "256", "512", "1024", "2048", "4096", "8192"];
     in-out property <int> similar_images_sub_hash_size_index: 1;
     in-out property <string> similar_images_sub_hash_size_value: "16";
     in-out property <[string]> similar_images_sub_available_resize_algorithm: ["Lanczos3", "Gaussian", "CatmullRom", "Triangle", "Nearest"];
@@ -69,6 +69,11 @@ export global Settings {
     in-out property <float> similar_images_sub_max_similarity: 40;
     in-out property <float> similar_images_sub_current_similarity: 20;
     in-out property <bool> similar_images_sub_ignore_same_size: false;
+    in-out property <bool> similar_images_sub_only_same_size: false;
+    in-out property <bool> similar_images_sub_size_ratio_enabled: false;
+    in-out property <float> similar_images_sub_size_ratio: 2.0;
+    in-out property <float> similar_images_sub_size_ratio_max: 10.0;
+    in-out property <float> similar_images_sub_size_ratio_min: 1.0;
 
     // Duplicates
     in-out property <[string]> duplicates_sub_check_method: ["Hash", "Size", "Name", "Size and Name"];
@@ -197,6 +202,9 @@ export global Settings {
 
     // Audio
     in-out property <bool> play_audio_on_scan_completion: true;
+
+    // Notifications
+    in-out property <bool> show_notification_on_scan_completion: false;
 
     out property <length> path_px: 350px;
     out property <length> name_px: 100px;

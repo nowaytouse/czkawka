@@ -118,6 +118,34 @@ export component ToolSettings {
                 checked <=> Settings.similar_images_sub_ignore_same_size;
             }
 
+            CheckBoxWrapper {
+                text: Translations.subsettings_images_only_same_size_text;
+                checked <=> Settings.similar_images_sub_only_same_size;
+            }
+
+            HintText {
+                hint_text: "When enabled, results will be filtered to only show images with identical file size";
+                visible: Settings.similar_images_sub_only_same_size;
+            }
+
+            Rectangle {
+                height: 4px;
+            }
+
+            CheckBoxWrapper {
+                text: Translations.subsettings_images_size_ratio_text;
+                checked <=> Settings.similar_images_sub_size_ratio_enabled;
+            }
+
+            if Settings.similar_images_sub_size_ratio_enabled && !Settings.similar_images_sub_only_same_size: SliderWrapper {
+                text: "Max size ratio";
+                end_text: round(Settings.similar_images_sub_size_ratio) + "x";
+                end_text_size: 45px;
+                maximum <=> Settings.similar_images_sub_size_ratio_max;
+                minimum <=> Settings.similar_images_sub_size_ratio_min;
+                value <=> Settings.similar_images_sub_size_ratio;
+            }
+
             Rectangle {
                 height: 4px;
             }

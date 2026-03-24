@@ -1,8 +1,9 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use czkawka_core::common::image::{check_if_can_display_image, get_dynamic_image_from_path};
+use czkawka_core::common::image::{ImgResizeOptions, check_if_can_display_image, get_dynamic_image_from_path};
 use czkawka_core::common::traits::PrintResults;
+use czkawka_core::re_exported::FirFilterType;
 use czkawka_core::tools::bad_extensions::BadExtensions;
 use czkawka_core::tools::big_file::BigFile;
 use czkawka_core::tools::broken_files::BrokenFiles;
@@ -15,10 +16,12 @@ use czkawka_core::tools::similar_images::SimilarImages;
 use czkawka_core::tools::similar_videos::SimilarVideos;
 use czkawka_core::tools::temporary::Temporary;
 use gdk4::gdk_pixbuf::{InterpType, Pixbuf};
+use gdk4::Texture;
+use gtk4::gio::ListStore as GioListStore;
 use gtk4::prelude::*;
 use gtk4::{
-    Builder, CellRendererText, CellRendererToggle, CheckButton, EventControllerKey, GestureClick, ListStore, Notebook, Picture, ScrolledWindow, SelectionMode, TextView, TreeModel,
-    TreeSelection, TreeView, TreeViewColumn,
+    Builder, CellRendererText, CellRendererToggle, CheckButton, ColumnView, ColumnViewColumn, EventControllerKey, GestureClick, Label, ListStore, MultiSelection,
+    Notebook, Picture, ScrolledWindow, SelectionMode, SignalListItemFactory, TextView, TreeModel, TreeSelection, TreeView, TreeViewColumn,
 };
 
 use crate::connect_things::connect_button_delete::delete_things;
@@ -31,6 +34,8 @@ use crate::helpers::enums::{
 };
 use crate::helpers::image_operations::{get_pixbuf_from_dynamic_image, resize_pixbuf_dimension};
 use crate::notebook_enums::NotebookMainEnum;
+use crate::gui_structs::duplicate_row::DuplicateRow;
+use crate::gui_structs::simple_row::SimpleRow;
 use crate::notebook_info::{NOTEBOOKS_INFO, NotebookObject};
 use crate::opening_selecting_records::{opening_double_click_function, opening_enter_function_ported, opening_middle_mouse_function, select_function_header};
 
@@ -109,10 +114,52 @@ impl GetTreeViewTrait for &GestureClick {
     }
 }
 
+/// Simple tabs without group rows (EmptyFolders/BigFiles/EmptyFiles/Temporary/Symlinks/BrokenFiles/BadExtensions)
+pub fn is_simple_tab(v: NotebookMainEnum) -> bool {
+    matches!(
+        v,
+        NotebookMainEnum::EmptyDirectories
+            | NotebookMainEnum::BigFiles
+            | NotebookMainEnum::EmptyFiles
+            | NotebookMainEnum::Temporary
+            | NotebookMainEnum::Symlinks
+            | NotebookMainEnum::BrokenFiles
+            | NotebookMainEnum::BadExtensions
+    )
+}
+
+/// Returns the ColumnView text column config for each simple tab: (column title, SimpleRow property name)
+/// Excludes the first column (checkbox)
+fn simple_column_config(v: NotebookMainEnum) -> &'static [(&'static str, &'static str)] {
+    match v {
+        NotebookMainEnum::EmptyDirectories | NotebookMainEnum::EmptyFiles | NotebookMainEnum::Temporary => {
+            &[("Name", "name"), ("Path", "path"), ("Modification", "modification")]
+        }
+        NotebookMainEnum::BigFiles => &[("Size", "size"), ("Name", "name"), ("Path", "path"), ("Modification", "modification")],
+        NotebookMainEnum::Symlinks => &[
+            ("Name", "name"),
+            ("Path", "path"),
+            ("Destination Path", "extra1"),
+            ("Error Type", "extra2"),
+            ("Modification", "modification"),
+        ],
+        NotebookMainEnum::BrokenFiles => &[("Name", "name"), ("Path", "path"), ("Error Type", "extra1"), ("Modification", "modification")],
+        NotebookMainEnum::BadExtensions => &[("Name", "name"), ("Path", "path"), ("Extension", "extra1"), ("Valid Extensions", "extra2")],
+        _ => unreachable!("Not a simple tab"),
+    }
+}
+
 #[derive(Clone)]
 pub struct SubView {
     pub scrolled_window: ScrolledWindow,
     pub tree_view: TreeView,
+    /// ColumnView, model, and selection for the Duplicate tab (replacing TreeView/ListStore)
+    pub duplicate_column_view: Option<ColumnView>,
+    pub duplicate_list_store: Option<GioListStore>,
+    pub duplicate_selection: Option<MultiSelection>,
+    /// ColumnView, model for simple tabs (no group rows)
+    pub simple_column_view: Option<ColumnView>,
+    pub simple_list_store: Option<GioListStore>,
     pub gesture_click: GestureClick,
     pub event_controller_key: EventControllerKey,
     pub nb_object: NotebookObject,
@@ -127,6 +174,252 @@ pub struct PreviewStruct {
     pub settings_show_preview: CheckButton,
 }
 
+/// Create a ColumnView + gio::ListStore\<DuplicateRow\> + MultiSelection for the Duplicate tab,
+/// and set it as the scrolled window child.
+fn create_duplicate_column_view(scrolled_window: &ScrolledWindow) -> (ColumnView, GioListStore, MultiSelection) {
+    let list_store = GioListStore::builder().item_type(DuplicateRow::static_type()).build();
+    let selection = MultiSelection::new(Some(list_store.clone().upcast::<gtk4::gio::ListModel>()));
+    let column_view = ColumnView::new(Some(selection.clone().upcast::<gtk4::SelectionModel>()));
+
+    // Checkbox column (selection)
+    let factory_select = SignalListItemFactory::new();
+    factory_select.connect_setup(move |_factory, obj| {
+        let list_item = obj.downcast_ref::<gtk4::ListItem>().expect("ListItem");
+        let check = CheckButton::new();
+        list_item.set_child(Some(&check));
+    });
+    factory_select.connect_bind(move |_factory, obj| {
+        let list_item = obj.downcast_ref::<gtk4::ListItem>().expect("ListItem");
+        let Some(item) = list_item.item() else { return };
+        let Ok(row) = item.downcast::<DuplicateRow>() else { return };
+        let child = list_item.child().and_downcast::<CheckButton>().expect("child is CheckButton");
+        row.bind_property("selection-button", &child, "active")
+            .sync_create()
+            .bidirectional()
+            .build();
+        row.bind_property("activatable-select-button", &child, "sensitive")
+            .sync_create()
+            .build();
+    });
+    factory_select.connect_unbind(move |_factory, obj| {
+        let list_item = obj.downcast_ref::<gtk4::ListItem>().expect("ListItem");
+        if let Some(child) = list_item.child().and_downcast::<CheckButton>() {
+            // SAFETY: signals are always valid
+            let id_opt = unsafe { list_item.data::<glib::SignalHandlerId>("toggled_id") };
+            if let Some(id) = id_opt {
+                // SAFETY: signals are always valid
+                let handler_id = unsafe { std::ptr::read(id.as_ptr()) };
+                child.disconnect(handler_id);
+            }
+        }
+    });
+    let col_select = ColumnViewColumn::new(Some(""), Some(factory_select));
+    col_select.set_fixed_width(30);
+    col_select.set_resizable(false);
+    column_view.insert_column(0, &col_select);
+
+    // Text columns: Size, Name, Path, Modification
+    let mut col_idx = 1u32;
+    for (title, prop_name) in [
+        ("Size", "size"),
+        ("Name", "name"),
+        ("Path", "path"),
+        ("Modification", "modification"),
+    ] {
+        let factory = SignalListItemFactory::new();
+        factory.connect_setup(move |_f, obj| {
+            let list_item = obj.downcast_ref::<gtk4::ListItem>().expect("ListItem");
+            let label = Label::new(None);
+            label.set_xalign(0.0);
+            label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+            list_item.set_child(Some(&label));
+        });
+        factory.connect_bind(move |_f, obj| {
+            let list_item = obj.downcast_ref::<gtk4::ListItem>().expect("ListItem");
+            let Some(item) = list_item.item() else { return };
+            let Ok(row) = item.downcast::<DuplicateRow>() else { return };
+            let child = list_item.child().and_downcast::<Label>().expect("child is Label");
+            let text = match prop_name {
+                "size" => row.size(),
+                "name" => row.name(),
+                "path" => row.path(),
+                "modification" => row.modification(),
+                _ => String::new(),
+            };
+            child.set_text(&text);
+
+            if row.protected() {
+                child.add_css_class("protected-file");
+            } else {
+                child.remove_css_class("protected-file");
+            }
+
+            let child_clone = child;
+            let id = row.connect_protected_notify(move |r| {
+                if r.protected() {
+                    child_clone.add_css_class("protected-file");
+                } else {
+                    child_clone.remove_css_class("protected-file");
+                }
+            });
+            // SAFETY: signals are always valid
+            unsafe { list_item.set_data("protected_id", id) };
+        });
+        factory.connect_unbind(move |_f, obj| {
+            let list_item = obj.downcast_ref::<gtk4::ListItem>().expect("ListItem");
+            if let Some(item) = list_item.item() {
+                // SAFETY: signals are always valid
+                let id_opt = unsafe { list_item.data::<glib::SignalHandlerId>("protected_id") };
+                if let Some(id) = id_opt {
+                    // SAFETY: signals are always valid
+                    let handler_id = unsafe { std::ptr::read(id.as_ptr()) };
+                    item.disconnect(handler_id);
+                }
+            }
+        });
+        let col = ColumnViewColumn::new(Some(title), Some(factory));
+        col.set_resizable(true);
+        match prop_name {
+            "size" => col.set_fixed_width(100),
+            "name" => col.set_fixed_width(200),
+            "path" => {
+                col.set_fixed_width(-1);
+                col.set_expand(true);
+            }
+            "modification" => col.set_fixed_width(180),
+            _ => col.set_fixed_width(120),
+        }
+        column_view.insert_column(col_idx, &col);
+        col_idx += 1;
+    }
+
+    column_view.set_vexpand(true);
+    scrolled_window.set_child(Some(&column_view));
+    (column_view, list_store, selection)
+}
+
+/// Create a ColumnView + GioListStore\<SimpleRow\> + MultiSelection for simple tabs,
+/// and set it as the scrolled window child.
+fn create_simple_column_view(scrolled_window: &ScrolledWindow, enum_value: NotebookMainEnum) -> (ColumnView, GioListStore, MultiSelection) {
+    let list_store = GioListStore::builder().item_type(SimpleRow::static_type()).build();
+    let selection = MultiSelection::new(Some(list_store.clone().upcast::<gtk4::gio::ListModel>()));
+    let column_view = ColumnView::new(Some(selection.clone().upcast::<gtk4::SelectionModel>()));
+
+    // Checkbox column
+    let factory_select = SignalListItemFactory::new();
+    factory_select.connect_setup(move |_factory, obj| {
+        let list_item = obj.downcast_ref::<gtk4::ListItem>().expect("ListItem");
+        let check = CheckButton::new();
+        list_item.set_child(Some(&check));
+    });
+    factory_select.connect_bind(move |_factory, obj| {
+        let list_item = obj.downcast_ref::<gtk4::ListItem>().expect("ListItem");
+        let Some(item) = list_item.item() else { return };
+        let Ok(row) = item.downcast::<SimpleRow>() else { return };
+        let child = list_item.child().and_downcast::<CheckButton>().expect("child is CheckButton");
+        row.bind_property("selection-button", &child, "active")
+            .sync_create()
+            .bidirectional()
+            .build();
+        row.bind_property("protected", &child, "sensitive")
+            .transform_to(|_b, protected: bool| Some(!protected)) // Sensitive if NOT protected
+            .sync_create()
+            .build();
+    });
+    factory_select.connect_unbind(move |_factory, obj| {
+        let list_item = obj.downcast_ref::<gtk4::ListItem>().expect("ListItem");
+        if let Some(child) = list_item.child().and_downcast::<CheckButton>() {
+            // SAFETY: signals are always valid
+            let id_opt = unsafe { list_item.data::<glib::SignalHandlerId>("toggled_id") };
+            if let Some(id) = id_opt {
+                // SAFETY: signals are always valid
+                let handler_id = unsafe { std::ptr::read(id.as_ptr()) };
+                child.disconnect(handler_id);
+            }
+        }
+    });
+    let col_select = ColumnViewColumn::new(Some(""), Some(factory_select));
+    col_select.set_fixed_width(30);
+    col_select.set_resizable(false);
+    column_view.insert_column(0, &col_select);
+
+    // Text columns: configured per tab type
+    let mut col_idx = 1u32;
+    for (title, prop_name) in simple_column_config(enum_value) {
+        let factory = SignalListItemFactory::new();
+        factory.connect_setup(move |_f, obj| {
+            let list_item = obj.downcast_ref::<gtk4::ListItem>().expect("ListItem");
+            let label = Label::new(None);
+            label.set_xalign(0.0);
+            label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+            list_item.set_child(Some(&label));
+        });
+        factory.connect_bind(move |_f, obj| {
+            let list_item = obj.downcast_ref::<gtk4::ListItem>().expect("ListItem");
+            let Some(item) = list_item.item() else { return };
+            let Ok(row) = item.downcast::<SimpleRow>() else { return };
+            let child = list_item.child().and_downcast::<Label>().expect("child is Label");
+            let text = match *prop_name {
+                "name" => row.name(),
+                "path" => row.path(),
+                "modification" => row.modification(),
+                "size" => row.size(),
+                "extra1" => row.extra1(),
+                "extra2" => row.extra2(),
+                _ => String::new(),
+            };
+            child.set_text(&text);
+
+            if row.protected() {
+                child.add_css_class("protected-file");
+            } else {
+                child.remove_css_class("protected-file");
+            }
+
+            let child_clone = child;
+            let id = row.connect_protected_notify(move |r| {
+                if r.protected() {
+                    child_clone.add_css_class("protected-file");
+                } else {
+                    child_clone.remove_css_class("protected-file");
+                }
+            });
+            // SAFETY: signals are always valid
+            unsafe { list_item.set_data("protected_id", id) };
+        });
+        factory.connect_unbind(move |_f, obj| {
+            let list_item = obj.downcast_ref::<gtk4::ListItem>().expect("ListItem");
+            if let Some(item) = list_item.item() {
+                // SAFETY: signals are always valid
+                let id_opt = unsafe { list_item.data::<glib::SignalHandlerId>("protected_id") };
+                if let Some(id) = id_opt {
+                    // SAFETY: signals are always valid
+                    let handler_id = unsafe { std::ptr::read(id.as_ptr()) };
+                    item.disconnect(handler_id);
+                }
+            }
+        });
+        let col = ColumnViewColumn::new(Some(*title), Some(factory));
+        col.set_resizable(true);
+        match *prop_name {
+            "size" => col.set_fixed_width(100),
+            "name" => col.set_fixed_width(200),
+            "path" => {
+                col.set_fixed_width(-1);
+                col.set_expand(true);
+            }
+            "modification" => col.set_fixed_width(180),
+            _ => col.set_fixed_width(150),
+        }
+        column_view.insert_column(col_idx, &col);
+        col_idx += 1;
+    }
+
+    column_view.set_vexpand(true);
+    scrolled_window.set_child(Some(&column_view));
+    (column_view, list_store, selection)
+}
+
 impl SubView {
     pub fn get_model(&self) -> ListStore {
         self.tree_view.get_model()
@@ -136,6 +429,15 @@ impl SubView {
     }
     pub fn get_tree_selection(&self) -> TreeSelection {
         self.tree_view.selection()
+    }
+    pub fn get_duplicate_model(&self) -> Option<&GioListStore> {
+        self.duplicate_list_store.as_ref()
+    }
+    pub fn get_duplicate_selection(&self) -> Option<&MultiSelection> {
+        self.duplicate_selection.as_ref()
+    }
+    pub fn get_simple_model(&self) -> Option<&GioListStore> {
+        self.simple_list_store.as_ref()
     }
     pub fn new(
         builder: &Builder,
@@ -147,9 +449,7 @@ impl SubView {
     ) -> Self {
         let tree_view: TreeView = TreeView::new();
         let event_controller_key: EventControllerKey = EventControllerKey::new();
-        tree_view.add_controller(event_controller_key.clone());
         let gesture_click: GestureClick = GestureClick::new();
-        tree_view.add_controller(gesture_click.clone());
 
         let image_preview = preview_str.map(|name| builder.object(name).unwrap_or_else(|| panic!("Cannot find preview image {name}")));
 
@@ -165,9 +465,33 @@ impl SubView {
             None
         };
 
+        let scrolled_window: ScrolledWindow = builder.object(scrolled_name).unwrap_or_else(|| panic!("Cannot find scrolled window {scrolled_name}"));
+
+        let (duplicate_column_view, duplicate_list_store, duplicate_selection, simple_column_view, simple_list_store, _simple_selection) =
+            if enum_value == NotebookMainEnum::Duplicate {
+                let (cv, store, sel) = create_duplicate_column_view(&scrolled_window);
+                cv.add_controller(event_controller_key.clone());
+                cv.add_controller(gesture_click.clone());
+                (Some(cv), Some(store), Some(sel), None, None, None)
+            } else if is_simple_tab(enum_value) {
+                let (cv, store, sel) = create_simple_column_view(&scrolled_window, enum_value);
+                cv.add_controller(event_controller_key.clone());
+                cv.add_controller(gesture_click.clone());
+                (None, None, None, Some(cv), Some(store), Some(sel))
+            } else {
+                tree_view.add_controller(event_controller_key.clone());
+                tree_view.add_controller(gesture_click.clone());
+                (None, None, None, None, None, None)
+            };
+
         Self {
-            scrolled_window: builder.object(scrolled_name).unwrap_or_else(|| panic!("Cannot find scrolled window {scrolled_name}")),
+            scrolled_window,
             tree_view,
+            duplicate_column_view,
+            duplicate_list_store,
+            duplicate_selection,
+            simple_column_view,
+            simple_list_store,
             gesture_click,
             event_controller_key,
             nb_object,
@@ -178,6 +502,9 @@ impl SubView {
     }
 
     fn _setup_tree_view(&self) {
+        if self.duplicate_column_view.is_some() || self.simple_column_view.is_some() {
+            return;
+        }
         self.tree_view.set_model(Some(&ListStore::new(self.nb_object.columns_types)));
         self.tree_view.selection().set_mode(SelectionMode::Multiple);
 
@@ -196,7 +523,7 @@ impl SubView {
     fn _setup_gesture_click(&self) {
         self.gesture_click.set_button(0);
         self.gesture_click.connect_pressed(opening_double_click_function);
-        self.gesture_click.connect_released(opening_middle_mouse_function); // TODO GTK 4 - https://github.com/gtk-rs/gtk4-rs/issues/1043
+        self.gesture_click.connect_released(opening_middle_mouse_function); // NOTE: GTK 4 middle-click workaround — see https://github.com/gtk-rs/gtk4-rs/issues/1043
     }
 
     fn _setup_evk(&self, gui_data: &GuiData) {
@@ -212,8 +539,8 @@ impl SubView {
     }
 
     fn _connect_show_mouse_preview(&self, gui_data: &GuiData, preview_path: &Rc<RefCell<String>>) {
-        // TODO GTK 4, currently not works, connect_pressed shows previous thing - https://gitlab.gnome.org/GNOME/gtk/-/issues/4939
-        // Use connect_released when it will be fixed, currently using connect_row_activated workaround
+        // NOTE: GTK 4 connect_pressed shows previously selected item — https://gitlab.gnome.org/GNOME/gtk/-/issues/4939
+        // ColumnView tabs now use selection-changed signal instead; TreeView tabs still use connect_row_activated workaround.
         let use_rust_preview = gui_data.settings.check_button_settings_use_rust_preview.clone();
         let text_view_errors = gui_data.text_view_errors.clone();
         if let Some(preview_struct) = self.preview_struct.clone() {
@@ -265,12 +592,62 @@ impl SubView {
             });
     }
 
+    /// Connect preview for Duplicate tab's ColumnView.
+    /// Uses MultiSelection's selection-changed signal to show preview when a row is clicked.
+    fn _connect_show_duplicate_column_view_preview(&self, gui_data: &GuiData, preview_path: &Rc<RefCell<String>>) {
+        let Some(preview_struct) = self.preview_struct.clone() else { return };
+        let Some(selection) = self.duplicate_selection.clone() else { return };
+        let Some(store) = self.duplicate_list_store.clone() else { return };
+
+        let text_view_errors = gui_data.text_view_errors.clone();
+        let use_rust_preview = gui_data.settings.check_button_settings_use_rust_preview.clone();
+        let preview_path = preview_path.clone();
+
+        selection.connect_selection_changed(move |sel, _pos, _n_items| {
+            // Find the first selected non-header item
+            let bitset = sel.selection();
+            let file_name = if let Some((_iter, first_pos)) = gtk4::BitsetIter::init_first(&bitset)
+                && let Some(item) = store.item(first_pos)
+                    && let Ok(row) = item.downcast::<DuplicateRow>()
+                        && !row.is_header() {
+                            let path = row.path();
+                            let name = row.name();
+                            get_full_name_from_path_name(&path, &name)
+                        } else {
+                            String::new()
+                        };
+
+            if file_name.is_empty() {
+                preview_struct.image_preview.set_visible(false);
+                *preview_path.borrow_mut() = String::new();
+                return;
+            }
+
+            show_preview_for_file(
+                &file_name,
+                &text_view_errors,
+                &preview_struct.settings_show_preview,
+                &preview_struct.image_preview,
+                &preview_path,
+                use_rust_preview.is_active(),
+            );
+        });
+    }
+
     fn setup(&self, preview_path: &Rc<RefCell<String>>, gui_data: &GuiData) {
         if let Some(preview_struct) = &self.preview_struct {
             preview_struct.image_preview.set_visible(false);
         }
         self._setup_tree_view();
         self._setup_gesture_click();
+
+        // Duplicate ColumnView has its own preview connection
+        if self.duplicate_column_view.is_some() {
+            self._connect_show_duplicate_column_view_preview(gui_data, preview_path);
+            self._setup_evk(gui_data);
+            return;
+        }
+
         self._connect_show_mouse_preview(gui_data, preview_path);
 
         // Items with image preview, are differently handled
@@ -513,6 +890,8 @@ pub(crate) fn create_default_columns(tree_view: &TreeView, columns: &[(i32, Colu
             ColumnSort::Custom(val) => column.set_sort_column_id(*val),
         }
         if let Some(colors_columns_id) = colors_columns_id {
+            renderer.set_property("background-set", true);
+            renderer.set_property("foreground-set", true);
             column.add_attribute(&renderer, "background", colors_columns_id.0);
             column.add_attribute(&renderer, "foreground", colors_columns_id.1);
         }
@@ -537,7 +916,7 @@ pub(crate) fn show_preview(
     // Only show preview when selected is only one item, because there is no method to recognize current clicked item in multiselection
     if selected_rows.len() == 1 && check_button_settings_show_preview.is_active() {
         let tree_path = selected_rows[0].clone();
-        // TODO labels on {} are in testing stage, so we just ignore for now this warning until found better idea how to fix this
+        // NOTE: The labeled `'dir` block uses `break` for early exit (not a real loop); clippy::never_loop is suppressed intentionally.
         #[expect(clippy::never_loop)]
         'dir: loop {
             let path = tree_model.get::<String>(&tree_model.iter(&tree_path).expect("Invalid tree_path"), column_path);
@@ -554,8 +933,15 @@ pub(crate) fn show_preview(
             }
 
             let mut pixbuf = if use_rust_preview {
-                let image = match get_dynamic_image_from_path(&file_name) {
-                    Ok(t) => t,
+                let image = match get_dynamic_image_from_path(
+                    &file_name,
+                    Some(ImgResizeOptions {
+                        max_width: 1024,
+                        max_height: 1024,
+                        filter: FirFilterType::Bilinear,
+                    }),
+                ) {
+                    Ok(t) => t.image,
                     Err(e) => {
                         add_text_to_text_view(text_view_errors, &flg!("preview_image_opening_failure", name = file_name, reason = e));
                         break 'dir;
@@ -586,7 +972,7 @@ pub(crate) fn show_preview(
                 Some(pixbuf) => pixbuf,
             };
 
-            image_preview.set_pixbuf(Some(&pixbuf));
+            image_preview.set_paintable(Some(&Texture::for_pixbuf(&pixbuf)));
             {
                 let mut preview_path = preview_path.borrow_mut();
                 *preview_path = file_name;
@@ -604,6 +990,67 @@ pub(crate) fn show_preview(
         {
             let mut preview_path = preview_path.borrow_mut();
             *preview_path = String::new();
+        }
+    }
+}
+
+/// Show preview for a file given its full path directly (not TreeView-dependent).
+pub(crate) fn show_preview_for_file(
+    file_name: &str,
+    text_view_errors: &TextView,
+    check_button_settings_show_preview: &CheckButton,
+    image_preview: &Picture,
+    preview_path: &Rc<RefCell<String>>,
+    use_rust_preview: bool,
+) {
+    if !check_button_settings_show_preview.is_active() {
+        image_preview.set_visible(false);
+        *preview_path.borrow_mut() = String::new();
+        return;
+    }
+
+    if file_name.is_empty() || !check_if_can_display_image(file_name) {
+        image_preview.set_visible(false);
+        *preview_path.borrow_mut() = String::new();
+        return;
+    }
+
+    if file_name == preview_path.borrow().as_str() {
+        return; // Preview is already created
+    }
+
+    let pixbuf = if use_rust_preview {
+        match get_dynamic_image_from_path(file_name).and_then(get_pixbuf_from_dynamic_image) {
+            Ok(p) => p,
+            Err(e) => {
+                add_text_to_text_view(text_view_errors, &flg!("preview_image_opening_failure", name = file_name.to_string(), reason = e));
+                image_preview.set_visible(false);
+                *preview_path.borrow_mut() = String::new();
+                return;
+            }
+        }
+    } else {
+        match Pixbuf::from_file(file_name) {
+            Ok(p) => p,
+            Err(e) => {
+                add_text_to_text_view(text_view_errors, &flg!("preview_image_opening_failure", name = file_name.to_string(), reason = e.to_string()));
+                image_preview.set_visible(false);
+                *preview_path.borrow_mut() = String::new();
+                return;
+            }
+        }
+    };
+
+    match resize_pixbuf_dimension(&pixbuf, (800, 800), InterpType::Bilinear) {
+        Some(resized) => {
+            image_preview.set_paintable(Some(&Texture::for_pixbuf(&resized)));
+            *preview_path.borrow_mut() = file_name.to_string();
+            image_preview.set_visible(true);
+        }
+        None => {
+            add_text_to_text_view(text_view_errors, &flg!("preview_image_resize_failure", name = file_name.to_string()));
+            image_preview.set_visible(false);
+            *preview_path.borrow_mut() = String::new();
         }
     }
 }

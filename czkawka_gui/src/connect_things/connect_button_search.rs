@@ -24,7 +24,7 @@ use fun_time::fun_time;
 use gtk4::Grid;
 use gtk4::prelude::*;
 
-use crate::gui_structs::common_tree_view::TreeViewListStoreTrait;
+use crate::gui_structs::common_tree_view::{SubView, TreeViewListStoreTrait};
 use crate::gui_structs::common_upper_tree_view::UpperTreeViewEnum;
 use crate::gui_structs::gui_data::GuiData;
 use crate::help_combo_box::{
@@ -119,7 +119,7 @@ pub(crate) fn connect_button_search(gui_data: &GuiData, result_sender: Sender<Me
 
         // Show progress dialog
         if show_dialog.load(Ordering::Relaxed) {
-            window_progress.show();
+            window_progress.set_visible(true);
             taskbar_state.borrow().show();
             taskbar_state.borrow().set_progress_state(TBPF_NOPROGRESS);
         }
@@ -240,12 +240,12 @@ fn duplicate_search(
     let image_preview_duplicates = gui_data.main_notebook.image_preview_duplicates.clone();
 
     image_preview_duplicates.set_visible(false);
-    clean_tree_view(&gui_data.main_notebook.common_tree_views.get_current_subview().tree_view);
+    clean_subview(gui_data.main_notebook.common_tree_views.get_current_subview());
 
-    let check_method_index = combo_box_duplicate_check_method.active().expect("Failed to get active search") as usize;
+    let check_method_index = combo_box_duplicate_check_method.selected() as usize;
     let check_method = DUPLICATES_CHECK_METHOD_COMBO_BOX[check_method_index].check_method;
 
-    let hash_type_index = combo_box_duplicate_hash_type.active().expect("Failed to get active search") as usize;
+    let hash_type_index = combo_box_duplicate_hash_type.selected() as usize;
     let hash_type = DUPLICATES_HASH_TYPE_COMBO_BOX[hash_type_index].hash_type;
 
     let use_prehash_cache = check_button_duplicates_use_prehash_cache.is_active();
@@ -287,7 +287,7 @@ fn empty_files_search(
 ) {
     grid_progress.set_visible(false);
 
-    clean_tree_view(&gui_data.main_notebook.common_tree_views.get_current_subview().tree_view);
+    clean_subview(gui_data.main_notebook.common_tree_views.get_current_subview());
     // Find empty files
     thread::Builder::new()
         .stack_size(DEFAULT_THREAD_SIZE)
@@ -311,7 +311,7 @@ fn empty_dirs_search(
 ) {
     grid_progress.set_visible(false);
 
-    clean_tree_view(&gui_data.main_notebook.common_tree_views.get_current_subview().tree_view);
+    clean_subview(gui_data.main_notebook.common_tree_views.get_current_subview());
 
     thread::Builder::new()
         .stack_size(DEFAULT_THREAD_SIZE)
@@ -337,9 +337,9 @@ fn big_files_search(
 
     let combo_box_big_files_mode = gui_data.main_notebook.combo_box_big_files_mode.clone();
     let entry_big_files_number = gui_data.main_notebook.entry_big_files_number.clone();
-    clean_tree_view(&gui_data.main_notebook.common_tree_views.get_current_subview().tree_view);
+    clean_subview(gui_data.main_notebook.common_tree_views.get_current_subview());
 
-    let big_files_mode_index = combo_box_big_files_mode.active().expect("Failed to get active search") as usize;
+    let big_files_mode_index = combo_box_big_files_mode.selected() as usize;
     let big_files_mode = BIG_FILES_CHECK_METHOD_COMBO_BOX[big_files_mode_index].check_method;
 
     let numbers_of_files_to_check = entry_big_files_number.text().as_str().parse::<usize>().unwrap_or(50);
@@ -367,7 +367,7 @@ fn temporary_files_search(
 ) {
     grid_progress.set_visible(false);
 
-    clean_tree_view(&gui_data.main_notebook.common_tree_views.get_current_subview().tree_view);
+    clean_subview(gui_data.main_notebook.common_tree_views.get_current_subview());
 
     thread::Builder::new()
         .stack_size(DEFAULT_THREAD_SIZE)
@@ -404,7 +404,7 @@ fn same_music_search(
     let scale_seconds_same_music = gui_data.main_notebook.scale_seconds_same_music.clone();
     let scale_similarity_same_music = gui_data.main_notebook.scale_similarity_same_music.clone();
 
-    clean_tree_view(&gui_data.main_notebook.common_tree_views.get_current_subview().tree_view);
+    clean_subview(gui_data.main_notebook.common_tree_views.get_current_subview());
 
     let approximate_comparison = check_button_music_approximate_comparison.is_active();
     let comparison_only_in_title_group = check_button_music_compare_only_in_title_group.is_active();
@@ -430,7 +430,7 @@ fn same_music_search(
         music_similarity |= MusicSimilarity::LENGTH;
     }
 
-    let check_method_index = combo_box_audio_check_type.active().expect("Failed to get active search") as usize;
+    let check_method_index = combo_box_audio_check_type.selected() as usize;
     let check_method = AUDIO_TYPE_CHECK_METHOD_COMBO_BOX[check_method_index].check_method;
 
     let maximum_difference = scale_similarity_same_music.value();
@@ -497,7 +497,7 @@ fn broken_files_search(
     let check_button_broken_files_image: gtk4::CheckButton = gui_data.main_notebook.check_button_broken_files_image.clone();
     let check_button_broken_files_video: gtk4::CheckButton = gui_data.main_notebook.check_button_broken_files_video.clone();
 
-    clean_tree_view(&gui_data.main_notebook.common_tree_views.get_current_subview().tree_view);
+    clean_subview(gui_data.main_notebook.common_tree_views.get_current_subview());
 
     let mut checked_types: CheckedTypes = CheckedTypes::NONE;
 
@@ -570,24 +570,27 @@ fn similar_image_search(
     let combo_box_image_hash_size = gui_data.main_notebook.combo_box_image_hash_size.clone();
     let combo_box_image_hash_algorithm = gui_data.main_notebook.combo_box_image_hash_algorithm.clone();
     let combo_box_image_resize_algorithm = gui_data.main_notebook.combo_box_image_resize_algorithm.clone();
-    let check_button_image_ignore_same_size = gui_data.main_notebook.check_button_image_ignore_same_size.clone();
     let check_button_settings_similar_images_delete_outdated_cache = gui_data.settings.check_button_settings_similar_images_delete_outdated_cache.clone();
     let image_preview_similar_images = gui_data.main_notebook.image_preview_similar_images.clone();
     let scale_similarity_similar_images = gui_data.main_notebook.scale_similarity_similar_images.clone();
 
-    clean_tree_view(&gui_data.main_notebook.common_tree_views.get_current_subview().tree_view);
+    clean_subview(gui_data.main_notebook.common_tree_views.get_current_subview());
     image_preview_similar_images.set_visible(false);
 
-    let hash_size_index = combo_box_image_hash_size.active().expect("Failed to get active search") as usize;
-    let hash_size = IMAGES_HASH_SIZE_COMBO_BOX[hash_size_index] as u8;
+    let hash_size_index = combo_box_image_hash_size.selected() as usize;
+    let hash_size = IMAGES_HASH_SIZE_COMBO_BOX[hash_size_index] as u16;
 
-    let image_filter_index = combo_box_image_resize_algorithm.active().expect("Failed to get active search") as usize;
+    let image_filter_index = combo_box_image_resize_algorithm.selected() as usize;
     let image_filter = IMAGES_RESIZE_ALGORITHM_COMBO_BOX[image_filter_index].filter;
 
-    let hash_alg_index = combo_box_image_hash_algorithm.active().expect("Failed to get active search") as usize;
+    let hash_alg_index = combo_box_image_hash_algorithm.selected() as usize;
     let hash_alg = IMAGES_HASH_TYPE_COMBO_BOX[hash_alg_index].hash_alg;
 
-    let ignore_same_size = check_button_image_ignore_same_size.is_active();
+    let ignore_same_size = gui_data.main_notebook.check_button_image_ignore_same_size.is_active();
+    let only_same_size = gui_data.main_notebook.check_button_image_only_same_size.is_active();
+
+    let size_ratio_enabled = gui_data.main_notebook.check_button_image_size_ratio.is_active();
+    let size_ratio: f64 = gui_data.main_notebook.entry_image_size_ratio.text().parse().unwrap_or(1.05);
 
     let similarity = scale_similarity_similar_images.value() as u32;
 
@@ -596,7 +599,16 @@ fn similar_image_search(
     thread::Builder::new()
         .stack_size(DEFAULT_THREAD_SIZE)
         .spawn(move || {
-            let params = SimilarImagesParameters::new(similarity, hash_size, hash_alg, image_filter, ignore_same_size);
+            let params = SimilarImagesParameters::new(
+                similarity,
+                hash_size,
+                hash_alg,
+                image_filter,
+                ignore_same_size,
+                only_same_size,
+                size_ratio_enabled,
+                size_ratio,
+            );
             let mut tool = SimilarImages::new(params);
 
             set_common_settings(&mut tool, &loaded_commons);
@@ -620,7 +632,7 @@ fn similar_video_search(
     let check_button_video_ignore_same_size = gui_data.main_notebook.check_button_video_ignore_same_size.clone();
     let check_button_settings_similar_videos_delete_outdated_cache = gui_data.settings.check_button_settings_similar_videos_delete_outdated_cache.clone();
     let scale_similarity_similar_videos = gui_data.main_notebook.scale_similarity_similar_videos.clone();
-    clean_tree_view(&gui_data.main_notebook.common_tree_views.get_current_subview().tree_view);
+    clean_subview(gui_data.main_notebook.common_tree_views.get_current_subview());
 
     let tolerance = scale_similarity_similar_videos.value() as i32;
 
@@ -662,7 +674,7 @@ fn bad_symlinks_search(
 ) {
     grid_progress.set_visible(false);
 
-    clean_tree_view(&gui_data.main_notebook.common_tree_views.get_current_subview().tree_view);
+    clean_subview(gui_data.main_notebook.common_tree_views.get_current_subview());
 
     thread::Builder::new()
         .stack_size(DEFAULT_THREAD_SIZE)
@@ -686,7 +698,7 @@ fn bad_extensions_search(
 ) {
     grid_progress.set_visible(true);
 
-    clean_tree_view(&gui_data.main_notebook.common_tree_views.get_current_subview().tree_view);
+    clean_subview(gui_data.main_notebook.common_tree_views.get_current_subview());
 
     thread::Builder::new()
         .stack_size(DEFAULT_THREAD_SIZE)
@@ -720,9 +732,20 @@ where
     component.set_hide_hard_links(loaded_commons.hide_hard_links);
 }
 
-#[fun_time(message = "clean_tree_view", level = "debug")]
-fn clean_tree_view(tree_view: &gtk4::TreeView) {
-    let list_store = tree_view.get_model();
+#[fun_time(message = "clean_subview", level = "debug")]
+fn clean_subview(subview: &SubView) {
+    // ColumnView (Duplicate tab)
+    if let Some(store) = subview.get_duplicate_model() {
+        store.remove_all();
+        return;
+    }
+    // ColumnView (simple tabs: EmptyFolders, BigFiles, etc.)
+    if let Some(store) = subview.get_simple_model() {
+        store.remove_all();
+        return;
+    }
+    // Legacy TreeView path (SimilarImages, SimilarVideos, SameMusic)
+    let list_store = subview.tree_view.get_model();
     let mut all_iters: Vec<gtk4::TreeIter> = Vec::new();
     iter_list(&list_store, |_m, i| {
         all_iters.push(*i);

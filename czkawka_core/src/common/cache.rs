@@ -12,7 +12,7 @@ pub use cleaning::{CacheCleaningStatistics, CacheProgressCleaning, clean_all_cac
 use fun_time::fun_time;
 use humansize::{BINARY, format_size};
 use indexmap::IndexMap;
-use log::{debug, error};
+use log::debug;
 use once_cell::sync::Lazy;
 use rayon::iter::{IntoParallelIterator, ParallelIterator};
 use serde::{Deserialize, Serialize};
@@ -31,7 +31,8 @@ pub(crate) const CACHE_VIDEO_VERSION: u8 = 110;
 pub(crate) const CACHE_BROKEN_FILES_VERSION: u8 = 110;
 pub(crate) const CACHE_VIDEO_OPTIMIZE_VERSION: u8 = 110;
 
-const MEMORY_LIMIT: u64 = 8 * 1024 * 1024 * 1024;
+pub(crate) const MEMORY_LIMIT: u64 = 14 * 1024 * 1024 * 1024; // 14 GB
+
 const CLEANING_TIMESTAMPS_FILE: &str = "cleaning_timestamps.json";
 
 static CACHE_CLEANING_INTERVAL_SECONDS: Lazy<u64> = Lazy::new(|| {
@@ -55,7 +56,7 @@ where
 
         {
             let writer = BufWriter::new(file_handler.expect("Cannot fail, because for saving, this always exists"));
-            let options = bincode::DefaultOptions::new().with_limit(MEMORY_LIMIT);
+            let options = bincode::DefaultOptions::new().with_no_limit();
             if let Err(e) = options.serialize_into(writer, &hashmap_to_save) {
                 text_messages
                     .warnings
@@ -208,23 +209,28 @@ where
         let mut vec_loaded_entries: Vec<T>;
         if let Some(file_handler) = file_handler {
             cache_full_name = cache_file.clone();
-            let reader = BufReader::new(file_handler);
+            let mut reader = BufReader::new(file_handler);
 
-            let options = bincode::DefaultOptions::new().with_limit(MEMORY_LIMIT);
-            vec_loaded_entries = match options.deserialize_from(reader) {
+            let options = bincode::DefaultOptions::new().with_no_limit();
+            vec_loaded_entries = match options.deserialize_from(&mut reader) {
                 Ok(t) => t,
                 Err(e) => {
                     text_messages
                         .warnings
                         .push(flc!("core_failed_to_load_data_from_cache", file = cache_file.to_string_lossy(), reason = e.to_string()));
-                    error!("Failed to load cache from file {} - {e}", cache_file.to_string_lossy());
+                    log::warn!("Failed to load cache from file {} - {}. Deleting corrupt cache file.", cache_file.to_string_lossy(), e);
+                    drop(reader); // Ensure file is closed before removal
+                    if let Err(remove_err) = fs::remove_file(&cache_file) {
+                        log::error!("Failed to delete corrupt cache file {}: {}", cache_file.to_string_lossy(), remove_err);
+                    }
                     return (text_messages, None);
                 }
             };
         } else {
             cache_full_name = cache_file_json.clone();
             let reader = BufReader::new(file_handler_json.expect("This cannot fail, because if file_handler is None, then this cannot be None"));
-            vec_loaded_entries = match serde_json::from_reader(reader) {
+            let mut reader = reader;
+            vec_loaded_entries = match serde_json::from_reader(&mut reader) {
                 Ok(t) => t,
                 Err(e) => {
                     text_messages.warnings.push(flc!(
@@ -232,7 +238,11 @@ where
                         file = cache_file_json.to_string_lossy(),
                         reason = e.to_string()
                     ));
-                    debug!("Failed to load cache from file {} - {e}", cache_file_json.to_string_lossy());
+                    log::warn!("Failed to load cache from file {} - {}. Deleting corrupt cache file.", cache_file_json.to_string_lossy(), e);
+                    drop(reader);
+                    if let Err(remove_err) = fs::remove_file(&cache_file_json) {
+                        log::error!("Failed to delete corrupt cache file {}: {}", cache_file_json.to_string_lossy(), remove_err);
+                    }
                     return (text_messages, None);
                 }
             };

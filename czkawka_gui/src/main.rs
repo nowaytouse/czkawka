@@ -1,7 +1,8 @@
 // Remove console window in Windows OS
 #![windows_subsystem = "windows"]
 #![allow(clippy::indexing_slicing)] // Too much used, to be able to ignore it in every place
-
+// TreeView/ListStore/CellRenderer are deprecated since GTK 4.10; will be gradually migrated to ColumnView/ListView
+#![allow(deprecated)]
 use std::env;
 
 use connect_things::connect_about_buttons::connect_about_buttons;
@@ -15,6 +16,7 @@ use connect_things::connect_button_select::connect_button_select;
 use connect_things::connect_button_stop::connect_button_stop;
 use connect_things::connect_change_language::{connect_change_language, load_system_language};
 use connect_things::connect_duplicate_buttons::connect_duplicate_combo_box;
+use connect_things::connect_file_protection::connect_file_protection;
 use connect_things::connect_header_buttons::connect_button_about;
 use connect_things::connect_krokiet_info_dialog::show_krokiet_info_dialog;
 use connect_things::connect_notebook_tabs::connect_notebook_tabs;
@@ -23,6 +25,7 @@ use connect_things::connect_selection_of_directories::connect_selection_of_direc
 use connect_things::connect_settings::connect_settings;
 use connect_things::connect_show_hide_ui::connect_show_hide_ui;
 use connect_things::connect_similar_image_size_change::connect_similar_image_size_change;
+use connect_things::connect_similar_image_mutual_exclusion::connect_similar_image_mutual_exclusion;
 use crossbeam_channel::{Receiver, Sender, unbounded};
 use czkawka_core::common::basic_gui_cli::{CliResult, process_cli_args};
 use czkawka_core::common::config_cache_path::{get_config_cache_path, print_infos_and_warnings, set_config_cache_path};
@@ -36,8 +39,8 @@ use gtk4::Application;
 use gtk4::gio::ApplicationFlags;
 use gtk4::prelude::*;
 use gui_structs::gui_data::{
-    CZK_ICON_ADD, CZK_ICON_COMPARE, CZK_ICON_DELETE, CZK_ICON_HARDLINK, CZK_ICON_HIDE_DOWN, CZK_ICON_HIDE_UP, CZK_ICON_INFO, CZK_ICON_LEFT, CZK_ICON_MANUAL_ADD, CZK_ICON_MOVE,
-    CZK_ICON_RIGHT, CZK_ICON_SAVE, CZK_ICON_SEARCH, CZK_ICON_SELECT, CZK_ICON_SETTINGS, CZK_ICON_STOP, CZK_ICON_SYMLINK, CZK_ICON_TRASH, GuiData,
+    CZK_ICON_ADD, CZK_ICON_COMPARE, CZK_ICON_DELETE, CZK_ICON_HARDLINK, CZK_ICON_INFO, CZK_ICON_LEFT, CZK_ICON_MANUAL_ADD, CZK_ICON_MOVE, CZK_ICON_RIGHT, CZK_ICON_SAVE,
+    CZK_ICON_SEARCH, CZK_ICON_SELECT, CZK_ICON_SETTINGS, CZK_ICON_STOP, CZK_ICON_SYMLINK, CZK_ICON_TRASH, GuiData,
 };
 use log::info;
 
@@ -52,9 +55,11 @@ use crate::saving_loading::{DEFAULT_MAXIMAL_FILE_SIZE, DEFAULT_MINIMAL_CACHE_SIZ
 
 mod compute_results;
 mod connect_things;
+mod file_protection;
 mod gtk_traits;
 mod gui_structs;
 mod help_combo_box;
+mod help_drop_down;
 mod help_functions;
 mod helpers;
 mod initialize_gui;
@@ -73,6 +78,21 @@ mod taskbar_progress_win;
 pub const CZKAWKA_GTK_TOOL_NUMBER: usize = TOOLS_NUMBER - 3; // Missing exif, video optimizer, bad names tools
 
 fn main() {
+    // Suppress GTK's "Trying to measure GtkBox for width of X, but it needs at least Y" warnings.
+    // These are harmless noise from GTK4's height-for-width size negotiation when notebook pages
+    // are probed at the tab-strip width. The layout works correctly at runtime.
+    glib::log_set_handler(
+        Some("Gtk"),
+        glib::LogLevels::LEVEL_WARNING,
+        false,
+        false,
+        |domain, level, msg| {
+            if !msg.contains("Trying to measure") {
+                glib::log_default_handler(domain, level, Some(msg));
+            }
+        },
+    );
+
     register_image_decoding_hooks();
     let config_cache_path_set_result = set_config_cache_path("Czkawka", "Czkawka");
     let exists_krokiet_info_file = get_config_cache_path().is_some_and(|cache_config| {
@@ -113,6 +133,115 @@ fn main() {
 }
 
 fn build_ui(application: &Application, cli_args: Option<&CliResult>, needs_to_open_dialog_about_krokiet: bool) {
+    let provider = gtk4::CssProvider::new();
+    provider.load_from_string(
+        "
+        button {
+            border-radius: 8px;
+            transition: all 0.2s ease-in-out;
+            padding: 6px 12px;
+        }
+        button:hover {
+            opacity: 0.85;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.15);
+        }
+        button.suggested-action {
+            font-weight: 600;
+        }
+        button.destructive-action {
+            font-weight: 600;
+        }
+        notebook tab {
+            border-radius: 8px 8px 0 0;
+            font-weight: 600;
+            padding: 8px 16px;
+            transition: background-color 0.2s ease;
+        }
+        notebook tab:checked {
+            box-shadow: inset 0 -3px 0 0 #3584e4;
+        }
+
+        /* ColumnView / ListView / TreeView rows */
+        listview row, columnview row, treeview row {
+            border-radius: 4px;
+            margin: 1px 2px;
+            padding: 2px 4px;
+            transition: background-color 0.15s ease;
+        }
+        listview row:hover, columnview row:hover, treeview row:hover {
+            background-color: rgba(128, 128, 128, 0.1);
+        }
+        listview row:selected, columnview row:selected, treeview row:selected {
+            border-radius: 4px;
+        }
+
+        /* ColumnView header buttons */
+        columnview > listview > row > header > button {
+            font-weight: 600;
+            padding: 6px 8px;
+            border-radius: 0;
+            border-bottom: 2px solid alpha(currentColor, 0.15);
+        }
+
+        /* Scrollbar polish */
+        scrollbar slider {
+            border-radius: 9999px;
+            min-width: 6px;
+            min-height: 6px;
+            transition: min-width 0.2s ease, min-height 0.2s ease;
+        }
+        scrollbar:hover slider {
+            min-width: 10px;
+            min-height: 10px;
+        }
+
+        /* Popover & tooltip polish */
+        popover > contents {
+            border-radius: 12px;
+            padding: 6px;
+        }
+        tooltip {
+            border-radius: 8px;
+        }
+
+        /* Protected file visual */
+        .protected-file {
+            text-decoration-line: line-through;
+            color: #d32f2f;
+            opacity: 0.7;
+        }
+
+        /* Scale / slider */
+        scale trough {
+            border-radius: 9999px;
+        }
+        scale highlight {
+            border-radius: 9999px;
+        }
+
+        /* Entry fields */
+        entry {
+            border-radius: 6px;
+            padding: 4px 8px;
+        }
+
+        /* Progress bar */
+        progressbar trough {
+            border-radius: 9999px;
+        }
+        progressbar progress {
+            border-radius: 9999px;
+        }
+        ",
+    );
+    if let Some(display) = gtk4::gdk::Display::default() {
+        gtk4::style_context_add_provider_for_display(
+            &display,
+            &provider,
+            gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
+    }
+
     let gui_data: GuiData = GuiData::new_with_application(application);
     gui_data.setup();
 
@@ -149,6 +278,7 @@ fn build_ui(application: &Application, cli_args: Option<&CliResult>, needs_to_op
     connect_button_hardlink_symlink(&gui_data);
     connect_button_move(&gui_data);
     connect_button_compare(&gui_data);
+    connect_file_protection(&gui_data);
 
     connect_duplicate_combo_box(&gui_data);
     connect_notebook_tabs(&gui_data);
@@ -162,6 +292,7 @@ fn build_ui(application: &Application, cli_args: Option<&CliResult>, needs_to_op
     connect_button_about(&gui_data);
     connect_about_buttons(&gui_data);
     connect_similar_image_size_change(&gui_data);
+    connect_similar_image_mutual_exclusion(&gui_data);
     connect_same_music_change_mode(&gui_data);
 
     let window_main = gui_data.window_main.clone();

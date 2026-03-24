@@ -51,14 +51,14 @@ pub(crate) fn connect_same_music_change_mode(gui_data: &GuiData) {
 
     let combo_box_audio_check_type = gui_data.main_notebook.combo_box_audio_check_type.clone();
 
-    let check_method_index = combo_box_audio_check_type.active().expect("Failed to get active item") as usize;
+    let check_method_index = combo_box_audio_check_type.selected() as usize;
     let check_method = AUDIO_TYPE_CHECK_METHOD_COMBO_BOX[check_method_index].check_method;
 
     disable_enable_buttons(&buttons, &reversed_buttons, &scales_and_labels, check_method);
-    combo_box_audio_check_type.connect_changed(move |combo_box_text| {
-        if let Some(active) = combo_box_text.active() {
+    combo_box_audio_check_type.connect_selected_notify(move |combo_box_text| {
+        let active = combo_box_text.selected();
+        if (active as usize) < AUDIO_TYPE_CHECK_METHOD_COMBO_BOX.len() {
             let check_method = AUDIO_TYPE_CHECK_METHOD_COMBO_BOX[active as usize].check_method;
-
             disable_enable_buttons(&buttons, &reversed_buttons, &scales_and_labels, check_method);
         }
     });
@@ -67,14 +67,14 @@ pub(crate) fn connect_same_music_change_mode(gui_data: &GuiData) {
 fn disable_enable_buttons(buttons: &[CheckButton; 7], reverse_buttons: &[CheckButton; 1], scales: &[Widget; 4], current_mode: CheckingMethod) {
     match current_mode {
         CheckingMethod::AudioTags => {
-            buttons.iter().for_each(WidgetExt::show);
-            reverse_buttons.iter().for_each(WidgetExt::hide);
-            scales.iter().for_each(WidgetExt::hide);
+            for w in buttons { w.set_visible(true); }
+            for w in reverse_buttons { w.set_visible(false); }
+            for w in scales { w.set_visible(false); }
         }
         CheckingMethod::AudioContent => {
-            buttons.iter().for_each(WidgetExt::hide);
-            reverse_buttons.iter().for_each(WidgetExt::show);
-            scales.iter().for_each(WidgetExt::show);
+            for w in buttons { w.set_visible(false); }
+            for w in reverse_buttons { w.set_visible(true); }
+            for w in scales { w.set_visible(true); }
         }
         _ => panic!(),
     }

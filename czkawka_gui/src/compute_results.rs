@@ -24,16 +24,21 @@ use czkawka_core::tools::similar_videos::SimilarVideos;
 use czkawka_core::tools::similar_videos::core::{format_bitrate_opt, format_duration_opt};
 use czkawka_core::tools::temporary::Temporary;
 use fun_time::fun_time;
+use gtk4::gio::ListStore as GioListStore;
 use gtk4::prelude::*;
 use gtk4::{Entry, ListStore, TextView};
 use humansize::{BINARY, format_size};
+use czkawka_core::tools::similar_images::traits::format_size_exact;
 use rayon::prelude::*;
 
+use crate::connect_things::connect_file_protection::filter_protected_from_model;
 use crate::flg;
 use crate::gui_structs::common_tree_view::{SharedModelEnum, SubView, TreeViewListStoreTrait};
+use crate::gui_structs::duplicate_row::DuplicateRow;
+use crate::gui_structs::simple_row::SimpleRow;
 use crate::gui_structs::gui_data::GuiData;
 use crate::help_combo_box::IMAGES_HASH_SIZE_COMBO_BOX;
-use crate::help_functions::{HEADER_ROW_COLOR, MAIN_ROW_COLOR, TEXT_COLOR, print_text_messages_to_text_view, set_buttons};
+use crate::help_functions::{HEADER_ROW_COLOR, MAIN_ROW_COLOR, ROW_GROUP_COLORS, TEXT_COLOR, print_text_messages_to_text_view, set_buttons};
 use crate::helpers::enums::{
     BottomButtonsEnum, ColumnsBadExtensions, ColumnsBigFiles, ColumnsBrokenFiles, ColumnsDuplicates, ColumnsEmptyFiles, ColumnsEmptyFolders, ColumnsInvalidSymlinks,
     ColumnsSameMusic, ColumnsSimilarImages, ColumnsSimilarVideos, ColumnsTemporaryFiles, Message,
@@ -79,12 +84,22 @@ fn format_size_and_date(size: u64, modified_date: u64, is_header: bool, is_refer
     if is_header && !is_reference_folder {
         (String::new(), String::new())
     } else {
-        (format_size(size, BINARY), get_dt_timestamp_string(modified_date))
+        (format_size_exact(size), get_dt_timestamp_string(modified_date))
     }
 }
 
 fn get_row_color(is_header: bool) -> &'static str {
     if is_header { HEADER_ROW_COLOR } else { MAIN_ROW_COLOR }
+}
+
+fn get_group_row_color(is_header: bool, group_index: Option<usize>) -> &'static str {
+    if is_header {
+        HEADER_ROW_COLOR
+    } else if let Some(idx) = group_index {
+        ROW_GROUP_COLORS[idx % ROW_GROUP_COLORS.len()]
+    } else {
+        MAIN_ROW_COLOR
+    }
 }
 
 pub(crate) fn connect_compute_results(gui_data: &GuiData, result_receiver: Receiver<Message>) {
@@ -120,8 +135,8 @@ pub(crate) fn connect_compute_results(gui_data: &GuiData, result_receiver: Recei
 
                 taskbar_state.borrow().hide();
 
-                let hash_size_index = combo_box_image_hash_size.active().expect("Failed to get active item") as usize;
-                let hash_size = IMAGES_HASH_SIZE_COMBO_BOX[hash_size_index] as u8;
+                let hash_size_index = combo_box_image_hash_size.selected() as usize;
+                let hash_size = IMAGES_HASH_SIZE_COMBO_BOX[hash_size_index] as u16;
 
                 let msg_type = msg.get_message_type();
                 let subview = common_tree_views.get_subview(msg_type);
@@ -141,6 +156,9 @@ pub(crate) fn connect_compute_results(gui_data: &GuiData, result_receiver: Recei
                 };
 
                 if let Some(found_duplicates) = found_duplicates {
+                    // Filter protected files from scan results
+                    filter_protected_from_model(subview);
+
                     set_specific_buttons_as_active(&shared_buttons, msg_type, found_duplicates);
 
                     set_buttons(
@@ -171,22 +189,44 @@ fn compute_bad_extensions(be: BadExtensions, entry_info: &Entry, text_view_error
         entry_info.set_text(flg!("compute_found_bad_extensions", number_files = bad_extensions_number, time = scanning_time_str).as_str());
     }
 
-    let list_store = subview.tree_view.get_model();
     let mut vector = be.get_bad_extensions_files().clone();
     vector.par_sort_unstable_by(|a, b| split_path_compare(a.path.as_path(), b.path.as_path()));
 
-    for file_entry in vector {
-        let (directory, file) = split_path(&file_entry.path);
-        let values: [(u32, &dyn ToValue); 7] = [
-            (ColumnsBadExtensions::SelectionButton as u32, &false),
-            (ColumnsBadExtensions::Name as u32, &file),
-            (ColumnsBadExtensions::Path as u32, &directory),
-            (ColumnsBadExtensions::CurrentExtension as u32, &file_entry.current_extension),
-            (ColumnsBadExtensions::ValidExtensions as u32, &file_entry.proper_extensions_group),
-            (ColumnsBadExtensions::Modification as u32, &(get_dt_timestamp_string(file_entry.modified_date))),
-            (ColumnsBadExtensions::ModificationAsSecs as u32, &(file_entry.modified_date as i64)),
-        ];
-        append_row_to_list_store(&list_store, &values);
+    if let Some(store) = subview.get_simple_model() {
+        for file_entry in vector {
+            let (directory, file) = split_path(&file_entry.path);
+            let is_protected = {
+                let full_name = crate::help_functions::get_full_name_from_path_name(&directory, &file);
+                crate::file_protection::PROTECTED_FILES.lock().expect("Failed to lock protected files").files.contains(&std::path::PathBuf::from(full_name))
+            };
+            store.append(&SimpleRow::new(
+                false,
+                is_protected,
+                file.clone(),
+                directory.clone(),
+                get_dt_timestamp_string(file_entry.modified_date),
+                file_entry.modified_date,
+                String::new(),
+                0,
+                file_entry.current_extension.clone(),
+                file_entry.proper_extensions_group.clone(),
+            ));
+        }
+    } else {
+        let list_store = subview.tree_view.get_model();
+        for file_entry in vector {
+            let (directory, file) = split_path(&file_entry.path);
+            let values: [(u32, &dyn ToValue); 7] = [
+                (ColumnsBadExtensions::SelectionButton as u32, &false),
+                (ColumnsBadExtensions::Name as u32, &file),
+                (ColumnsBadExtensions::Path as u32, &directory),
+                (ColumnsBadExtensions::CurrentExtension as u32, &file_entry.current_extension),
+                (ColumnsBadExtensions::ValidExtensions as u32, &file_entry.proper_extensions_group),
+                (ColumnsBadExtensions::Modification as u32, &(get_dt_timestamp_string(file_entry.modified_date))),
+                (ColumnsBadExtensions::ModificationAsSecs as u32, &(file_entry.modified_date as i64)),
+            ];
+            append_row_to_list_store(&list_store, &values);
+        }
     }
     print_text_messages_to_text_view(text_messages, text_view_errors);
     finalize_compute(subview, be, bad_extensions_number)
@@ -208,21 +248,43 @@ fn compute_broken_files(br: BrokenFiles, entry_info: &Entry, text_view_errors: &
         entry_info.set_text(flg!("compute_found_broken_files", number_files = broken_files_number, time = scanning_time_str).as_str());
     }
 
-    let list_store = subview.tree_view.get_model();
     let mut vector = br.get_broken_files().clone();
     vector.par_sort_unstable_by(|a, b| split_path_compare(a.path.as_path(), b.path.as_path()));
 
-    for file_entry in vector {
-        let (directory, file) = split_path(&file_entry.path);
-        let values: [(u32, &dyn ToValue); 6] = [
-            (ColumnsBrokenFiles::SelectionButton as u32, &false),
-            (ColumnsBrokenFiles::Name as u32, &file),
-            (ColumnsBrokenFiles::Path as u32, &directory),
-            (ColumnsBrokenFiles::ErrorType as u32, &file_entry.error_string),
-            (ColumnsBrokenFiles::Modification as u32, &(get_dt_timestamp_string(file_entry.modified_date))),
-            (ColumnsBrokenFiles::ModificationAsSecs as u32, &(file_entry.modified_date as i64)),
-        ];
-        append_row_to_list_store(&list_store, &values);
+    if let Some(store) = subview.get_simple_model() {
+        for file_entry in vector {
+            let (directory, file) = split_path(&file_entry.path);
+            let is_protected = {
+                let full_name = crate::help_functions::get_full_name_from_path_name(&directory, &file);
+                crate::file_protection::PROTECTED_FILES.lock().expect("Failed to lock protected files").files.contains(&std::path::PathBuf::from(full_name))
+            };
+            store.append(&SimpleRow::new(
+                false,
+                is_protected,
+                file.clone(),
+                directory.clone(),
+                get_dt_timestamp_string(file_entry.modified_date),
+                file_entry.modified_date,
+                String::new(),
+                0,
+                file_entry.error_string.clone(),
+                String::new(),
+            ));
+        }
+    } else {
+        let list_store = subview.tree_view.get_model();
+        for file_entry in vector {
+            let (directory, file) = split_path(&file_entry.path);
+            let values: [(u32, &dyn ToValue); 6] = [
+                (ColumnsBrokenFiles::SelectionButton as u32, &false),
+                (ColumnsBrokenFiles::Name as u32, &file),
+                (ColumnsBrokenFiles::Path as u32, &directory),
+                (ColumnsBrokenFiles::ErrorType as u32, &file_entry.error_string),
+                (ColumnsBrokenFiles::Modification as u32, &(get_dt_timestamp_string(file_entry.modified_date))),
+                (ColumnsBrokenFiles::ModificationAsSecs as u32, &(file_entry.modified_date as i64)),
+            ];
+            append_row_to_list_store(&list_store, &values);
+        }
     }
     print_text_messages_to_text_view(text_messages, text_view_errors);
     finalize_compute(subview, br, broken_files_number)
@@ -244,22 +306,45 @@ fn compute_invalid_symlinks(ifs: InvalidSymlinks, entry_info: &Entry, text_view_
         entry_info.set_text(&flg!("compute_found_invalid_symlinks", number_files = invalid_symlinks, time = scanning_time_str));
     }
 
-    let list_store = subview.tree_view.get_model();
     let vector = conditional_sort_vector(ifs.get_invalid_symlinks());
 
-    for file_entry in vector {
-        let (directory, file) = split_path(&file_entry.path);
-        let symlink_info = file_entry.symlink_info;
-        let values: [(u32, &dyn ToValue); 7] = [
-            (ColumnsInvalidSymlinks::SelectionButton as u32, &false),
-            (ColumnsInvalidSymlinks::Name as u32, &file),
-            (ColumnsInvalidSymlinks::Path as u32, &directory),
-            (ColumnsInvalidSymlinks::DestinationPath as u32, &symlink_info.destination_path.to_string_lossy().to_string()),
-            (ColumnsInvalidSymlinks::TypeOfError as u32, &symlink_info.type_of_error.translate()),
-            (ColumnsInvalidSymlinks::Modification as u32, &(get_dt_timestamp_string(file_entry.modified_date))),
-            (ColumnsInvalidSymlinks::ModificationAsSecs as u32, &(file_entry.modified_date as i64)),
-        ];
-        append_row_to_list_store(&list_store, &values);
+    if let Some(store) = subview.get_simple_model() {
+        for file_entry in vector {
+            let (directory, file) = split_path(&file_entry.path);
+            let symlink_info = file_entry.symlink_info;
+            let is_protected = {
+                let full_name = crate::help_functions::get_full_name_from_path_name(&directory, &file);
+                crate::file_protection::PROTECTED_FILES.lock().expect("Failed to lock protected files").files.contains(&std::path::PathBuf::from(full_name))
+            };
+            store.append(&SimpleRow::new(
+                false,
+                is_protected,
+                file.clone(),
+                directory.clone(),
+                get_dt_timestamp_string(file_entry.modified_date),
+                file_entry.modified_date,
+                String::new(),
+                0,
+                symlink_info.destination_path.to_string_lossy().to_string(),
+                symlink_info.type_of_error.translate(),
+            ));
+        }
+    } else {
+        let list_store = subview.tree_view.get_model();
+        for file_entry in vector {
+            let (directory, file) = split_path(&file_entry.path);
+            let symlink_info = file_entry.symlink_info;
+            let values: [(u32, &dyn ToValue); 7] = [
+                (ColumnsInvalidSymlinks::SelectionButton as u32, &false),
+                (ColumnsInvalidSymlinks::Name as u32, &file),
+                (ColumnsInvalidSymlinks::Path as u32, &directory),
+                (ColumnsInvalidSymlinks::DestinationPath as u32, &symlink_info.destination_path.to_string_lossy().to_string()),
+                (ColumnsInvalidSymlinks::TypeOfError as u32, &symlink_info.type_of_error.translate()),
+                (ColumnsInvalidSymlinks::Modification as u32, &(get_dt_timestamp_string(file_entry.modified_date))),
+                (ColumnsInvalidSymlinks::ModificationAsSecs as u32, &(file_entry.modified_date as i64)),
+            ];
+            append_row_to_list_store(&list_store, &values);
+        }
     }
     print_text_messages_to_text_view(text_messages, text_view_errors);
     finalize_compute(subview, ifs, invalid_symlinks)
@@ -433,7 +518,7 @@ fn compute_similar_videos(ff: SimilarVideos, entry_info: &Entry, text_view_error
         if ff.get_use_reference() {
             let vec_struct_similar = ff.get_similar_videos_referenced();
 
-            for (base_file_entry, vec_file_entry) in vec_struct_similar {
+            for (group_index, (base_file_entry, vec_file_entry)) in vec_struct_similar.iter().enumerate() {
                 let vec_file_entry = vector_sort_unstable_entry_by_path(vec_file_entry);
 
                 let (directory, file) = split_path(&base_file_entry.path);
@@ -445,6 +530,7 @@ fn compute_similar_videos(ff: SimilarVideos, entry_info: &Entry, text_view_error
                     base_file_entry.modified_date,
                     true,
                     true,
+                    Some(group_index),
                     base_file_entry.fps,
                     base_file_entry.codec.as_deref(),
                     base_file_entry.bitrate,
@@ -462,6 +548,7 @@ fn compute_similar_videos(ff: SimilarVideos, entry_info: &Entry, text_view_error
                         file_entry.modified_date,
                         false,
                         true,
+                        Some(group_index),
                         file_entry.fps,
                         file_entry.codec.as_deref(),
                         file_entry.bitrate,
@@ -474,10 +561,10 @@ fn compute_similar_videos(ff: SimilarVideos, entry_info: &Entry, text_view_error
         } else {
             let vec_struct_similar = ff.get_similar_videos();
 
-            for vec_file_entry in vec_struct_similar {
+            for (group_index, vec_file_entry) in vec_struct_similar.iter().enumerate() {
                 let vec_file_entry = vector_sort_unstable_entry_by_path(vec_file_entry);
 
-                similar_videos_add_to_list_store(&list_store, "", "", 0, 0, true, false, None, None, None, None, None, None);
+                similar_videos_add_to_list_store(&list_store, "", "", 0, 0, true, false, Some(group_index), None, None, None, None, None, None);
                 for file_entry in &vec_file_entry {
                     let (directory, file) = split_path(&file_entry.path);
                     similar_videos_add_to_list_store(
@@ -488,6 +575,7 @@ fn compute_similar_videos(ff: SimilarVideos, entry_info: &Entry, text_view_error
                         file_entry.modified_date,
                         false,
                         false,
+                        Some(group_index),
                         file_entry.fps,
                         file_entry.codec.as_deref(),
                         file_entry.bitrate,
@@ -506,7 +594,7 @@ fn compute_similar_videos(ff: SimilarVideos, entry_info: &Entry, text_view_error
 }
 
 #[fun_time(message = "compute_similar_images", level = "debug")]
-fn compute_similar_images(sf: SimilarImages, entry_info: &Entry, text_view_errors: &TextView, subview: &SubView, hash_size: u8) -> Option<bool> {
+fn compute_similar_images(sf: SimilarImages, entry_info: &Entry, text_view_errors: &TextView, subview: &SubView, hash_size: u16) -> Option<bool> {
     if handle_stopped_search(&sf, entry_info) {
         return None;
     }
@@ -538,7 +626,7 @@ fn compute_similar_images(sf: SimilarImages, entry_info: &Entry, text_view_error
 
         if sf.get_use_reference() {
             let vec_struct_similar: Vec<(ImagesEntry, Vec<ImagesEntry>)> = sf.get_similar_images_referenced().clone();
-            for (base_file_entry, mut vec_file_entry) in vec_struct_similar {
+            for (group_index, (base_file_entry, mut vec_file_entry)) in vec_struct_similar.into_iter().enumerate() {
                 vec_file_entry.sort_by_key(|e| e.difference);
 
                 // Header
@@ -554,6 +642,7 @@ fn compute_similar_images(sf: SimilarImages, entry_info: &Entry, text_view_error
                     hash_size,
                     true,
                     true,
+                    Some(group_index),
                 );
                 for file_entry in &vec_file_entry {
                     let (directory, file) = split_path(&file_entry.path);
@@ -568,15 +657,16 @@ fn compute_similar_images(sf: SimilarImages, entry_info: &Entry, text_view_error
                         hash_size,
                         false,
                         true,
+                        Some(group_index),
                     );
                 }
             }
         } else {
             let vec_struct_similar = sf.get_similar_images().clone();
-            for mut vec_file_entry in vec_struct_similar {
+            for (group_index, mut vec_file_entry) in vec_struct_similar.into_iter().enumerate() {
                 vec_file_entry.sort_by_key(|e| e.difference);
 
-                similar_images_add_to_list_store(&list_store, "", "", 0, 0, "", 0, 0, true, false);
+                similar_images_add_to_list_store(&list_store, "", "", 0, 0, "", 0, 0, true, false, Some(group_index));
                 for file_entry in &vec_file_entry {
                     let (directory, file) = split_path(&file_entry.path);
                     similar_images_add_to_list_store(
@@ -590,6 +680,7 @@ fn compute_similar_images(sf: SimilarImages, entry_info: &Entry, text_view_error
                         hash_size,
                         false,
                         false,
+                        Some(group_index),
                     );
                 }
             }
@@ -617,20 +708,42 @@ fn compute_temporary_files(tf: Temporary, entry_info: &Entry, text_view_errors: 
         entry_info.set_text(&flg!("compute_found_temporary_files", number_files = temporary_files_number, time = scanning_time_str));
     }
 
-    let list_store = subview.tree_view.get_model();
     let mut vector = tf.get_temporary_files().clone();
     vector.par_sort_unstable_by(|a, b| split_path_compare(a.path.as_path(), b.path.as_path()));
 
-    for file_entry in vector {
-        let (directory, file) = split_path(&file_entry.path);
-        let values: [(u32, &dyn ToValue); 5] = [
-            (ColumnsTemporaryFiles::SelectionButton as u32, &false),
-            (ColumnsTemporaryFiles::Name as u32, &file),
-            (ColumnsTemporaryFiles::Path as u32, &directory),
-            (ColumnsTemporaryFiles::Modification as u32, &(get_dt_timestamp_string(file_entry.modified_date))),
-            (ColumnsTemporaryFiles::ModificationAsSecs as u32, &(file_entry.modified_date as i64)),
-        ];
-        append_row_to_list_store(&list_store, &values);
+    if let Some(store) = subview.get_simple_model() {
+        for file_entry in vector {
+            let (directory, file) = split_path(&file_entry.path);
+            let is_protected = {
+                let full_name = crate::help_functions::get_full_name_from_path_name(&directory, &file);
+                crate::file_protection::PROTECTED_FILES.lock().expect("Failed to lock protected files").files.contains(&std::path::PathBuf::from(full_name))
+            };
+            store.append(&SimpleRow::new(
+                false,
+                is_protected,
+                file.clone(),
+                directory.clone(),
+                get_dt_timestamp_string(file_entry.modified_date),
+                file_entry.modified_date,
+                String::new(),
+                0,
+                String::new(),
+                String::new(),
+            ));
+        }
+    } else {
+        let list_store = subview.tree_view.get_model();
+        for file_entry in vector {
+            let (directory, file) = split_path(&file_entry.path);
+            let values: [(u32, &dyn ToValue); 5] = [
+                (ColumnsTemporaryFiles::SelectionButton as u32, &false),
+                (ColumnsTemporaryFiles::Name as u32, &file),
+                (ColumnsTemporaryFiles::Path as u32, &directory),
+                (ColumnsTemporaryFiles::Modification as u32, &(get_dt_timestamp_string(file_entry.modified_date))),
+                (ColumnsTemporaryFiles::ModificationAsSecs as u32, &(file_entry.modified_date as i64)),
+            ];
+            append_row_to_list_store(&list_store, &values);
+        }
     }
     print_text_messages_to_text_view(text_messages, text_view_errors);
     finalize_compute(subview, tf, temporary_files_number)
@@ -652,21 +765,43 @@ fn compute_big_files(bf: BigFile, entry_info: &Entry, text_view_errors: &TextVie
         entry_info.set_text(&flg!("compute_found_big_files", number_files = biggest_files_number, time = scanning_time_str));
     }
 
-    let list_store = subview.tree_view.get_model();
     let vector = bf.get_big_files();
 
-    for file_entry in vector {
-        let (directory, file) = split_path(&file_entry.path);
-        let values: [(u32, &dyn ToValue); 7] = [
-            (ColumnsBigFiles::SelectionButton as u32, &false),
-            (ColumnsBigFiles::Size as u32, &(format_size(file_entry.size, BINARY))),
-            (ColumnsBigFiles::Name as u32, &file),
-            (ColumnsBigFiles::Path as u32, &directory),
-            (ColumnsBigFiles::Modification as u32, &(get_dt_timestamp_string(file_entry.modified_date))),
-            (ColumnsBigFiles::ModificationAsSecs as u32, &(file_entry.modified_date as i64)),
-            (ColumnsBigFiles::SizeAsBytes as u32, &(file_entry.size)),
-        ];
-        append_row_to_list_store(&list_store, &values);
+    if let Some(store) = subview.get_simple_model() {
+        for file_entry in vector {
+            let (directory, file) = split_path(&file_entry.path);
+            let is_protected = {
+                let full_name = crate::help_functions::get_full_name_from_path_name(&directory, &file);
+                crate::file_protection::PROTECTED_FILES.lock().expect("Failed to lock protected files").files.contains(&std::path::PathBuf::from(full_name))
+            };
+            store.append(&SimpleRow::new(
+                false,
+                is_protected,
+                file.clone(),
+                directory.clone(),
+                get_dt_timestamp_string(file_entry.modified_date),
+                file_entry.modified_date,
+                format_size(file_entry.size, BINARY),
+                file_entry.size,
+                String::new(),
+                String::new(),
+            ));
+        }
+    } else {
+        let list_store = subview.tree_view.get_model();
+        for file_entry in vector {
+            let (directory, file) = split_path(&file_entry.path);
+            let values: [(u32, &dyn ToValue); 7] = [
+                (ColumnsBigFiles::SelectionButton as u32, &false),
+                (ColumnsBigFiles::Size as u32, &(format_size(file_entry.size, BINARY))),
+                (ColumnsBigFiles::Name as u32, &file),
+                (ColumnsBigFiles::Path as u32, &directory),
+                (ColumnsBigFiles::Modification as u32, &(get_dt_timestamp_string(file_entry.modified_date))),
+                (ColumnsBigFiles::ModificationAsSecs as u32, &(file_entry.modified_date as i64)),
+                (ColumnsBigFiles::SizeAsBytes as u32, &(file_entry.size)),
+            ];
+            append_row_to_list_store(&list_store, &values);
+        }
     }
     print_text_messages_to_text_view(text_messages, text_view_errors);
     finalize_compute(subview, bf, biggest_files_number)
@@ -688,19 +823,41 @@ fn compute_empty_files(vf: EmptyFiles, entry_info: &Entry, text_view_errors: &Te
         entry_info.set_text(&flg!("compute_found_empty_files", number_files = empty_files_number, time = scanning_time_str));
     }
 
-    let list_store = subview.tree_view.get_model();
     let vector = conditional_sort_vector(vf.get_empty_files());
 
-    for file_entry in vector {
-        let (directory, file) = split_path(&file_entry.path);
-        let values: [(u32, &dyn ToValue); 5] = [
-            (ColumnsEmptyFiles::SelectionButton as u32, &false),
-            (ColumnsEmptyFiles::Name as u32, &file),
-            (ColumnsEmptyFiles::Path as u32, &directory),
-            (ColumnsEmptyFiles::Modification as u32, &(get_dt_timestamp_string(file_entry.modified_date))),
-            (ColumnsEmptyFiles::ModificationAsSecs as u32, &(file_entry.modified_date as i64)),
-        ];
-        append_row_to_list_store(&list_store, &values);
+    if let Some(store) = subview.get_simple_model() {
+        for file_entry in vector {
+            let (directory, file) = split_path(&file_entry.path);
+            let is_protected = {
+                let full_name = crate::help_functions::get_full_name_from_path_name(&directory, &file);
+                crate::file_protection::PROTECTED_FILES.lock().expect("Failed to lock protected files").files.contains(&std::path::PathBuf::from(full_name))
+            };
+            store.append(&SimpleRow::new(
+                false,
+                is_protected,
+                file.clone(),
+                directory.clone(),
+                get_dt_timestamp_string(file_entry.modified_date),
+                file_entry.modified_date,
+                String::new(),
+                0,
+                String::new(),
+                String::new(),
+            ));
+        }
+    } else {
+        let list_store = subview.tree_view.get_model();
+        for file_entry in vector {
+            let (directory, file) = split_path(&file_entry.path);
+            let values: [(u32, &dyn ToValue); 5] = [
+                (ColumnsEmptyFiles::SelectionButton as u32, &false),
+                (ColumnsEmptyFiles::Name as u32, &file),
+                (ColumnsEmptyFiles::Path as u32, &directory),
+                (ColumnsEmptyFiles::Modification as u32, &(get_dt_timestamp_string(file_entry.modified_date))),
+                (ColumnsEmptyFiles::ModificationAsSecs as u32, &(file_entry.modified_date as i64)),
+            ];
+            append_row_to_list_store(&list_store, &values);
+        }
     }
     print_text_messages_to_text_view(text_messages, text_view_errors);
     finalize_compute(subview, vf, empty_files_number)
@@ -722,21 +879,43 @@ fn compute_empty_folders(ef: EmptyFolder, entry_info: &Entry, text_view_errors: 
         entry_info.set_text(&flg!("compute_found_empty_folders", number_files = empty_folder_number, time = scanning_time_str));
     }
 
-    let list_store = subview.tree_view.get_model();
     let hashmap = ef.get_empty_folder_list();
     let mut vector = hashmap.values().collect::<Vec<_>>();
     vector.par_sort_unstable_by(|a, b| split_path_compare(a.path.as_path(), b.path.as_path()));
 
-    for fe in vector {
-        let (directory, file) = split_path(&fe.path);
-        let values: [(u32, &dyn ToValue); 5] = [
-            (ColumnsEmptyFolders::SelectionButton as u32, &false),
-            (ColumnsEmptyFolders::Name as u32, &file),
-            (ColumnsEmptyFolders::Path as u32, &directory),
-            (ColumnsEmptyFolders::Modification as u32, &(get_dt_timestamp_string(fe.modified_date))),
-            (ColumnsEmptyFolders::ModificationAsSecs as u32, &(fe.modified_date)),
-        ];
-        append_row_to_list_store(&list_store, &values);
+    if let Some(store) = subview.get_simple_model() {
+        for fe in vector {
+            let (directory, file) = split_path(&fe.path);
+            let is_protected = {
+                let full_name = crate::help_functions::get_full_name_from_path_name(&directory, &file);
+                crate::file_protection::PROTECTED_FILES.lock().expect("Failed to lock protected files").files.contains(&std::path::PathBuf::from(full_name))
+            };
+            store.append(&SimpleRow::new(
+                false,
+                is_protected,
+                file.clone(),
+                directory.clone(),
+                get_dt_timestamp_string(fe.modified_date),
+                fe.modified_date,
+                String::new(),
+                0,
+                String::new(),
+                String::new(),
+            ));
+        }
+    } else {
+        let list_store = subview.tree_view.get_model();
+        for fe in vector {
+            let (directory, file) = split_path(&fe.path);
+            let values: [(u32, &dyn ToValue); 5] = [
+                (ColumnsEmptyFolders::SelectionButton as u32, &false),
+                (ColumnsEmptyFolders::Name as u32, &file),
+                (ColumnsEmptyFolders::Path as u32, &directory),
+                (ColumnsEmptyFolders::Modification as u32, &(get_dt_timestamp_string(fe.modified_date))),
+                (ColumnsEmptyFolders::ModificationAsSecs as u32, &(fe.modified_date)),
+            ];
+            append_row_to_list_store(&list_store, &values);
+        }
     }
     print_text_messages_to_text_view(text_messages, text_view_errors);
     finalize_compute(subview, ef, empty_folder_number)
@@ -748,10 +927,12 @@ fn compute_duplicate_finder(df: DuplicateFinder, entry_info: &Entry, text_view_e
         return None;
     }
 
-    if df.get_use_reference() {
-        subview.tree_view.selection().set_select_function(select_function_always_true);
-    } else {
-        subview.tree_view.selection().set_select_function(select_function_duplicates);
+    if subview.get_duplicate_model().is_none() {
+        if df.get_use_reference() {
+            subview.tree_view.selection().set_select_function(select_function_always_true);
+        } else {
+            subview.tree_view.selection().set_select_function(select_function_duplicates);
+        }
     }
 
     let information = df.get_information();
@@ -815,29 +996,120 @@ fn compute_duplicate_finder(df: DuplicateFinder, entry_info: &Entry, text_view_e
 
     // Create GUI
     {
-        let list_store = subview.tree_view.get_model();
-
-        if df.get_use_reference() {
-            match df.get_params().check_method {
-                CheckingMethod::Name => {
-                    let btreemap = df.get_files_with_identical_name_referenced();
-
-                    for (_name, (base_file_entry, vector)) in btreemap.iter().rev() {
-                        let vector = vector_sort_unstable_entry_by_path(vector);
-                        let (directory, file) = split_path(&base_file_entry.path);
-                        duplicates_add_to_list_store(&list_store, &file, &directory, base_file_entry.size, base_file_entry.modified_date, true, true);
-
-                        for entry in vector {
-                            let (directory, file) = split_path(&entry.path);
-                            duplicates_add_to_list_store(&list_store, &file, &directory, entry.size, entry.modified_date, false, true);
+        if let Some(store) = subview.get_duplicate_model() {
+            store.remove_all();
+            if df.get_use_reference() {
+                match df.get_params().check_method {
+                    CheckingMethod::Name => {
+                        let btreemap = df.get_files_with_identical_name_referenced();
+                        for (_name, (base_file_entry, vector)) in btreemap.iter().rev() {
+                            let vector = vector_sort_unstable_entry_by_path(vector);
+                            let (directory, file) = split_path(&base_file_entry.path);
+                            duplicates_add_to_duplicate_store(store, &file, &directory, base_file_entry.size, base_file_entry.modified_date, true, true);
+                            for entry in vector {
+                                let (directory, file) = split_path(&entry.path);
+                                duplicates_add_to_duplicate_store(store, &file, &directory, entry.size, entry.modified_date, false, true);
+                            }
                         }
                     }
+                    CheckingMethod::Hash => {
+                        let btreemap = df.get_files_with_identical_hashes_referenced();
+                        for (_size, vectors_vector) in btreemap.iter().rev() {
+                            for (base_file_entry, vector) in vectors_vector {
+                                let vector = vector_sort_unstable_entry_by_path(vector);
+                                let (directory, file) = split_path(&base_file_entry.path);
+                                duplicates_add_to_duplicate_store(store, &file, &directory, base_file_entry.size, base_file_entry.modified_date, true, true);
+                                for entry in vector {
+                                    let (directory, file) = split_path(&entry.path);
+                                    duplicates_add_to_duplicate_store(store, &file, &directory, entry.size, entry.modified_date, false, true);
+                                }
+                            }
+                        }
+                    }
+                    CheckingMethod::Size => {
+                        let btreemap = df.get_files_with_identical_size_referenced();
+                        for (_size, (base_file_entry, vector)) in btreemap.iter().rev() {
+                            let vector = vector_sort_unstable_entry_by_path(vector);
+                            let (directory, file) = split_path(&base_file_entry.path);
+                            duplicates_add_to_duplicate_store(store, &file, &directory, base_file_entry.size, base_file_entry.modified_date, true, true);
+                            for entry in vector {
+                                let (directory, file) = split_path(&entry.path);
+                                duplicates_add_to_duplicate_store(store, &file, &directory, entry.size, entry.modified_date, false, true);
+                            }
+                        }
+                    }
+                    CheckingMethod::SizeName => {
+                        let btreemap = df.get_files_with_identical_size_names_referenced();
+                        for (_size, (base_file_entry, vector)) in btreemap.iter().rev() {
+                            let vector = vector_sort_unstable_entry_by_path(vector);
+                            let (directory, file) = split_path(&base_file_entry.path);
+                            duplicates_add_to_duplicate_store(store, &file, &directory, base_file_entry.size, base_file_entry.modified_date, true, true);
+                            for entry in vector {
+                                let (directory, file) = split_path(&entry.path);
+                                duplicates_add_to_duplicate_store(store, &file, &directory, entry.size, entry.modified_date, false, true);
+                            }
+                        }
+                    }
+                    _ => panic!(),
                 }
-                CheckingMethod::Hash => {
-                    let btreemap = df.get_files_with_identical_hashes_referenced();
-
-                    for (_size, vectors_vector) in btreemap.iter().rev() {
-                        for (base_file_entry, vector) in vectors_vector {
+            } else {
+                match df.get_params().check_method {
+                    CheckingMethod::Name => {
+                        let btreemap = df.get_files_sorted_by_names();
+                        for (_name, vector) in btreemap.iter().rev() {
+                            let vector = vector_sort_unstable_entry_by_path(vector);
+                            duplicates_add_to_duplicate_store(store, "", "", 0, 0, true, false);
+                            for entry in vector {
+                                let (directory, file) = split_path(&entry.path);
+                                duplicates_add_to_duplicate_store(store, &file, &directory, entry.size, entry.modified_date, false, false);
+                            }
+                        }
+                    }
+                    CheckingMethod::Hash => {
+                        let btreemap = df.get_files_sorted_by_hash();
+                        for (_size, vectors_vector) in btreemap.iter().rev() {
+                            for vector in vectors_vector {
+                                let vector = vector_sort_unstable_entry_by_path(vector);
+                                duplicates_add_to_duplicate_store(store, "", "", 0, 0, true, false);
+                                for entry in vector {
+                                    let (directory, file) = split_path(&entry.path);
+                                    duplicates_add_to_duplicate_store(store, &file, &directory, entry.size, entry.modified_date, false, false);
+                                }
+                            }
+                        }
+                    }
+                    CheckingMethod::Size => {
+                        let btreemap = df.get_files_sorted_by_size();
+                        for (_size, vector) in btreemap.iter().rev() {
+                            let vector = vector_sort_unstable_entry_by_path(vector);
+                            duplicates_add_to_duplicate_store(store, "", "", 0, 0, true, false);
+                            for entry in vector {
+                                let (directory, file) = split_path(&entry.path);
+                                duplicates_add_to_duplicate_store(store, &file, &directory, entry.size, entry.modified_date, false, false);
+                            }
+                        }
+                    }
+                    CheckingMethod::SizeName => {
+                        let btreemap = df.get_files_sorted_by_size_name();
+                        for (_size, vector) in btreemap.iter().rev() {
+                            let vector = vector_sort_unstable_entry_by_path(vector);
+                            duplicates_add_to_duplicate_store(store, "", "", 0, 0, true, false);
+                            for entry in vector {
+                                let (directory, file) = split_path(&entry.path);
+                                duplicates_add_to_duplicate_store(store, &file, &directory, entry.size, entry.modified_date, false, false);
+                            }
+                        }
+                    }
+                    _ => panic!(),
+                }
+            }
+        } else {
+            let list_store = subview.tree_view.get_model();
+            if df.get_use_reference() {
+                match df.get_params().check_method {
+                    CheckingMethod::Name => {
+                        let btreemap = df.get_files_with_identical_name_referenced();
+                        for (_name, (base_file_entry, vector)) in btreemap.iter().rev() {
                             let vector = vector_sort_unstable_entry_by_path(vector);
                             let (directory, file) = split_path(&base_file_entry.path);
                             duplicates_add_to_list_store(&list_store, &file, &directory, base_file_entry.size, base_file_entry.modified_date, true, true);
@@ -847,91 +1119,96 @@ fn compute_duplicate_finder(df: DuplicateFinder, entry_info: &Entry, text_view_e
                             }
                         }
                     }
-                }
-                CheckingMethod::Size => {
-                    let btreemap = df.get_files_with_identical_size_referenced();
-
-                    for (_size, (base_file_entry, vector)) in btreemap.iter().rev() {
-                        let vector = vector_sort_unstable_entry_by_path(vector);
-                        let (directory, file) = split_path(&base_file_entry.path);
-                        duplicates_add_to_list_store(&list_store, &file, &directory, base_file_entry.size, base_file_entry.modified_date, true, true);
-                        for entry in vector {
-                            let (directory, file) = split_path(&entry.path);
-                            duplicates_add_to_list_store(&list_store, &file, &directory, entry.size, entry.modified_date, false, true);
+                    CheckingMethod::Hash => {
+                        let btreemap = df.get_files_with_identical_hashes_referenced();
+                        for (_size, vectors_vector) in btreemap.iter().rev() {
+                            for (base_file_entry, vector) in vectors_vector {
+                                let vector = vector_sort_unstable_entry_by_path(vector);
+                                let (directory, file) = split_path(&base_file_entry.path);
+                                duplicates_add_to_list_store(&list_store, &file, &directory, base_file_entry.size, base_file_entry.modified_date, true, true);
+                                for entry in vector {
+                                    let (directory, file) = split_path(&entry.path);
+                                    duplicates_add_to_list_store(&list_store, &file, &directory, entry.size, entry.modified_date, false, true);
+                                }
+                            }
                         }
                     }
-                }
-                CheckingMethod::SizeName => {
-                    let btreemap = df.get_files_with_identical_size_names_referenced();
-
-                    for (_size, (base_file_entry, vector)) in btreemap.iter().rev() {
-                        let vector = vector_sort_unstable_entry_by_path(vector);
-                        let (directory, file) = split_path(&base_file_entry.path);
-                        duplicates_add_to_list_store(&list_store, &file, &directory, base_file_entry.size, base_file_entry.modified_date, true, true);
-                        for entry in vector {
-                            let (directory, file) = split_path(&entry.path);
-                            duplicates_add_to_list_store(&list_store, &file, &directory, entry.size, entry.modified_date, false, true);
+                    CheckingMethod::Size => {
+                        let btreemap = df.get_files_with_identical_size_referenced();
+                        for (_size, (base_file_entry, vector)) in btreemap.iter().rev() {
+                            let vector = vector_sort_unstable_entry_by_path(vector);
+                            let (directory, file) = split_path(&base_file_entry.path);
+                            duplicates_add_to_list_store(&list_store, &file, &directory, base_file_entry.size, base_file_entry.modified_date, true, true);
+                            for entry in vector {
+                                let (directory, file) = split_path(&entry.path);
+                                duplicates_add_to_list_store(&list_store, &file, &directory, entry.size, entry.modified_date, false, true);
+                            }
                         }
                     }
-                }
-                _ => panic!(),
-            }
-        } else {
-            match df.get_params().check_method {
-                CheckingMethod::Name => {
-                    let btreemap = df.get_files_sorted_by_names();
-
-                    for (_name, vector) in btreemap.iter().rev() {
-                        let vector = vector_sort_unstable_entry_by_path(vector);
-                        duplicates_add_to_list_store(&list_store, "", "", 0, 0, true, false);
-                        for entry in vector {
-                            let (directory, file) = split_path(&entry.path);
-                            duplicates_add_to_list_store(&list_store, &file, &directory, entry.size, entry.modified_date, false, false);
+                    CheckingMethod::SizeName => {
+                        let btreemap = df.get_files_with_identical_size_names_referenced();
+                        for (_size, (base_file_entry, vector)) in btreemap.iter().rev() {
+                            let vector = vector_sort_unstable_entry_by_path(vector);
+                            let (directory, file) = split_path(&base_file_entry.path);
+                            duplicates_add_to_list_store(&list_store, &file, &directory, base_file_entry.size, base_file_entry.modified_date, true, true);
+                            for entry in vector {
+                                let (directory, file) = split_path(&entry.path);
+                                duplicates_add_to_list_store(&list_store, &file, &directory, entry.size, entry.modified_date, false, true);
+                            }
                         }
                     }
+                    _ => panic!(),
                 }
-                CheckingMethod::Hash => {
-                    let btreemap = df.get_files_sorted_by_hash();
-
-                    for (_size, vectors_vector) in btreemap.iter().rev() {
-                        for vector in vectors_vector {
+            } else {
+                match df.get_params().check_method {
+                    CheckingMethod::Name => {
+                        let btreemap = df.get_files_sorted_by_names();
+                        for (_name, vector) in btreemap.iter().rev() {
                             let vector = vector_sort_unstable_entry_by_path(vector);
                             duplicates_add_to_list_store(&list_store, "", "", 0, 0, true, false);
-
                             for entry in vector {
                                 let (directory, file) = split_path(&entry.path);
                                 duplicates_add_to_list_store(&list_store, &file, &directory, entry.size, entry.modified_date, false, false);
                             }
                         }
                     }
-                }
-                CheckingMethod::Size => {
-                    let btreemap = df.get_files_sorted_by_size();
-
-                    for (_size, vector) in btreemap.iter().rev() {
-                        let vector = vector_sort_unstable_entry_by_path(vector);
-                        duplicates_add_to_list_store(&list_store, "", "", 0, 0, true, false);
-
-                        for entry in vector {
-                            let (directory, file) = split_path(&entry.path);
-                            duplicates_add_to_list_store(&list_store, &file, &directory, entry.size, entry.modified_date, false, false);
+                    CheckingMethod::Hash => {
+                        let btreemap = df.get_files_sorted_by_hash();
+                        for (_size, vectors_vector) in btreemap.iter().rev() {
+                            for vector in vectors_vector {
+                                let vector = vector_sort_unstable_entry_by_path(vector);
+                                duplicates_add_to_list_store(&list_store, "", "", 0, 0, true, false);
+                                for entry in vector {
+                                    let (directory, file) = split_path(&entry.path);
+                                    duplicates_add_to_list_store(&list_store, &file, &directory, entry.size, entry.modified_date, false, false);
+                                }
+                            }
                         }
                     }
-                }
-                CheckingMethod::SizeName => {
-                    let btreemap = df.get_files_sorted_by_size_name();
-
-                    for (_size, vector) in btreemap.iter().rev() {
-                        let vector = vector_sort_unstable_entry_by_path(vector);
-                        duplicates_add_to_list_store(&list_store, "", "", 0, 0, true, false);
-
-                        for entry in vector {
-                            let (directory, file) = split_path(&entry.path);
-                            duplicates_add_to_list_store(&list_store, &file, &directory, entry.size, entry.modified_date, false, false);
+                    CheckingMethod::Size => {
+                        let btreemap = df.get_files_sorted_by_size();
+                        for (_size, vector) in btreemap.iter().rev() {
+                            let vector = vector_sort_unstable_entry_by_path(vector);
+                            duplicates_add_to_list_store(&list_store, "", "", 0, 0, true, false);
+                            for entry in vector {
+                                let (directory, file) = split_path(&entry.path);
+                                duplicates_add_to_list_store(&list_store, &file, &directory, entry.size, entry.modified_date, false, false);
+                            }
                         }
                     }
+                    CheckingMethod::SizeName => {
+                        let btreemap = df.get_files_sorted_by_size_name();
+                        for (_size, vector) in btreemap.iter().rev() {
+                            let vector = vector_sort_unstable_entry_by_path(vector);
+                            duplicates_add_to_list_store(&list_store, "", "", 0, 0, true, false);
+                            for entry in vector {
+                                let (directory, file) = split_path(&entry.path);
+                                duplicates_add_to_list_store(&list_store, &file, &directory, entry.size, entry.modified_date, false, false);
+                            }
+                        }
+                    }
+                    _ => panic!(),
                 }
-                _ => panic!(),
             }
         }
         print_text_messages_to_text_view(text_messages, text_view_errors);
@@ -974,6 +1251,41 @@ fn duplicates_add_to_list_store(list_store: &ListStore, file: &str, directory: &
     append_row_to_list_store(list_store, &values);
 }
 
+fn duplicates_add_to_duplicate_store(
+    store: &GioListStore,
+    file: &str,
+    directory: &str,
+    size: u64,
+    modified_date: u64,
+    is_header: bool,
+    is_reference_folder: bool,
+) {
+    let (size_str, string_date) = format_size_and_date(size, modified_date, is_header, is_reference_folder);
+    let color = get_row_color(is_header).to_string();
+    let is_protected = if !is_header {
+        let full_name = crate::help_functions::get_full_name_from_path_name(directory, file);
+        crate::file_protection::PROTECTED_FILES.lock().expect("Failed to lock protected files").files.contains(&std::path::PathBuf::from(full_name))
+    } else {
+        false
+    };
+
+    let row = DuplicateRow::new(
+        !is_header,
+        false,
+        is_protected,
+        size_str,
+        size,
+        file.to_string(),
+        directory.to_string(),
+        string_date,
+        modified_date,
+        color,
+        is_header,
+        TEXT_COLOR.to_string(),
+    );
+    store.append(&row);
+}
+
 fn similar_images_add_to_list_store(
     list_store: &ListStore,
     file: &str,
@@ -982,14 +1294,23 @@ fn similar_images_add_to_list_store(
     modified_date: u64,
     dimensions: &str,
     similarity: u32,
-    hash_size: u8,
+    hash_size: u16,
     is_header: bool,
     is_reference_folder: bool,
+    group_index: Option<usize>,
 ) {
     const COLUMNS_NUMBER: usize = 13;
     let (size_str, string_date) = format_size_and_date(size, modified_date, is_header, is_reference_folder);
-    let color = get_row_color(is_header);
+    let color = get_group_row_color(is_header, group_index);
     let similarity_string = if is_header { String::new() } else { get_string_from_similarity(similarity, hash_size) };
+
+    let mut text_color = TEXT_COLOR.to_string();
+    if !is_header {
+        let full_name = crate::help_functions::get_full_name_from_path_name(directory, file);
+        if crate::file_protection::PROTECTED_FILES.lock().expect("Failed to lock protected files").files.contains(&std::path::PathBuf::from(full_name)) {
+            text_color = "#d32f2f".to_string();
+        }
+    }
 
     let values: [(u32, &dyn ToValue); COLUMNS_NUMBER] = [
         (ColumnsSimilarImages::ActivatableSelectButton as u32, &(!is_header)),
@@ -1004,7 +1325,7 @@ fn similar_images_add_to_list_store(
         (ColumnsSimilarImages::ModificationAsSecs as u32, &modified_date),
         (ColumnsSimilarImages::Color as u32, &color),
         (ColumnsSimilarImages::IsHeader as u32, &is_header),
-        (ColumnsSimilarImages::TextColor as u32, &TEXT_COLOR),
+        (ColumnsSimilarImages::TextColor as u32, &text_color),
     ];
     append_row_to_list_store(list_store, &values);
 }
@@ -1017,6 +1338,7 @@ fn similar_videos_add_to_list_store(
     modified_date: u64,
     is_header: bool,
     is_reference_folder: bool,
+    group_index: Option<usize>,
     fps: Option<f64>,
     codec: Option<&str>,
     bitrate: Option<u64>,
@@ -1026,7 +1348,7 @@ fn similar_videos_add_to_list_store(
 ) {
     const COLUMNS_NUMBER: usize = 16;
     let (size_str, string_date) = format_size_and_date(size, modified_date, is_header, is_reference_folder);
-    let color = get_row_color(is_header);
+    let color = get_group_row_color(is_header, group_index);
 
     let fps_str = fps.map(|f| format!("{f:.2}")).unwrap_or_default();
     let bitrate_str = format_bitrate_opt(bitrate);
@@ -1036,6 +1358,14 @@ fn similar_videos_add_to_list_store(
         _ => "".to_string(),
     };
     let duration_str = format_duration_opt(duration);
+
+    let mut text_color = TEXT_COLOR.to_string();
+    if !is_header {
+        let full_name = crate::help_functions::get_full_name_from_path_name(directory, file);
+        if crate::file_protection::PROTECTED_FILES.lock().expect("Failed to lock protected files").files.contains(&std::path::PathBuf::from(full_name)) {
+            text_color = "#d32f2f".to_string();
+        }
+    }
 
     let values: [(u32, &dyn ToValue); COLUMNS_NUMBER] = [
         (ColumnsSimilarVideos::ActivatableSelectButton as u32, &(!is_header)),
@@ -1053,7 +1383,7 @@ fn similar_videos_add_to_list_store(
         (ColumnsSimilarVideos::ModificationAsSecs as u32, &modified_date),
         (ColumnsSimilarVideos::Color as u32, &color),
         (ColumnsSimilarVideos::IsHeader as u32, &is_header),
-        (ColumnsSimilarVideos::TextColor as u32, &TEXT_COLOR),
+        (ColumnsSimilarVideos::TextColor as u32, &text_color),
     ];
 
     append_row_to_list_store(list_store, &values);
@@ -1079,6 +1409,14 @@ fn same_music_add_to_list_store(
     let (size_str, string_date) = format_size_and_date(size, modified_date, is_header, is_reference_folder);
     let color = get_row_color(is_header);
 
+    let mut text_color = TEXT_COLOR.to_string();
+    if !is_header {
+        let full_name = crate::help_functions::get_full_name_from_path_name(directory, file);
+        if crate::file_protection::PROTECTED_FILES.lock().expect("Failed to lock protected files").files.contains(&std::path::PathBuf::from(full_name)) {
+            text_color = "#d32f2f".to_string();
+        }
+    }
+
     let values: [(u32, &dyn ToValue); COLUMNS_NUMBER] = [
         (ColumnsSameMusic::ActivatableSelectButton as u32, &(!is_header)),
         (ColumnsSameMusic::SelectionButton as u32, &false),
@@ -1097,7 +1435,7 @@ fn same_music_add_to_list_store(
         (ColumnsSameMusic::ModificationAsSecs as u32, &modified_date),
         (ColumnsSameMusic::Color as u32, &color),
         (ColumnsSameMusic::IsHeader as u32, &is_header),
-        (ColumnsSameMusic::TextColor as u32, &TEXT_COLOR),
+        (ColumnsSameMusic::TextColor as u32, &text_color),
     ];
 
     append_row_to_list_store(list_store, &values);

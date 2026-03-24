@@ -2,13 +2,15 @@
 <!-- Created with Cambalache 0.96.1 -->
 <interface>
   <!-- interface-name main_window.ui -->
-  <requires lib="gtk" version="4.6"/>
+  <requires lib="gtk" version="4.20"/>
   <object class="GtkAdjustment" id="adjustment1">
     <property name="page-increment">10</property>
     <property name="step-increment">1</property>
     <property name="upper">100</property>
   </object>
   <object class="GtkWindow" id="window_main">
+    <property name="default-height">600</property>
+    <property name="default-width">800</property>
     <property name="child">
       <object class="GtkBox">
         <property name="orientation">vertical</property>
@@ -343,6 +345,7 @@
                   <object class="GtkNotebookPage">
                     <property name="child">
                       <object class="GtkPaned">
+                        <property name="position">500</property>
                         <property name="wide-handle">True</property>
                         <child>
                           <object class="GtkBox">
@@ -350,27 +353,40 @@
                             <property name="orientation">vertical</property>
                             <child>
                               <object class="GtkBox">
-                                <property name="margin-end">5</property>
-                                <property name="margin-start">5</property>
-                                <property name="margin-top">2</property>
+                                <property name="orientation">vertical</property>
+                                <property name="spacing">4</property>
                                 <child>
-                                  <object class="GtkLabel" id="label_duplicate_check_method">
-                                    <property name="label" translatable="yes">Check method</property>
-                                    <property name="margin-end">3</property>
+                                  <object class="GtkBox">
+                                    <property name="spacing">10</property>
+                                    <child>
+                                      <object class="GtkBox">
+                                        <property name="spacing">5</property>
+                                        <child>
+                                          <object class="GtkLabel" id="label_duplicate_check_method">
+                                            <property name="label" translatable="yes">Check method</property>
+                                            <property name="margin-end">3</property>
+                                          </object>
+                                        </child>
+                                        <child>
+                                          <object class="GtkDropDown" id="combo_box_duplicate_check_method"/>
+                                        </child>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkBox">
+                                        <property name="spacing">5</property>
+                                        <child>
+                                          <object class="GtkLabel" id="label_duplicate_hash_type">
+                                            <property name="label" translatable="yes">Hash type</property>
+                                            <property name="margin-end">2</property>
+                                          </object>
+                                        </child>
+                                        <child>
+                                          <object class="GtkDropDown" id="combo_box_duplicate_hash_type"/>
+                                        </child>
+                                      </object>
+                                    </child>
                                   </object>
-                                </child>
-                                <child>
-                                  <object class="GtkComboBoxText" id="combo_box_duplicate_check_method"/>
-                                </child>
-                                <child>
-                                  <object class="GtkLabel" id="label_duplicate_hash_type">
-                                    <property name="label" translatable="yes">Hash type</property>
-                                    <property name="margin-end">2</property>
-                                    <property name="margin-start">5</property>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkComboBoxText" id="combo_box_duplicate_hash_type"/>
                                 </child>
                                 <child>
                                   <object class="GtkCheckButton" id="check_button_duplicate_case_sensitive_name">
@@ -440,8 +456,15 @@
                               </object>
                             </child>
                             <child>
-                              <object class="GtkComboBoxText" id="combo_box_big_files_mode"/>
+                              <object class="GtkDropDown" id="combo_box_big_files_mode"/>
                             </child>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkBox">
+                            <property name="margin-end">5</property>
+                            <property name="margin-start">5</property>
+                            <property name="spacing">8</property>
                             <child>
                               <object class="GtkLabel" id="label_big_shown_files">
                                 <property name="label" translatable="yes">Number of shown files</property>
@@ -508,44 +531,92 @@
                   <object class="GtkNotebookPage">
                     <property name="child">
                       <object class="GtkPaned">
+                        <property name="position">500</property>
+                        <property name="shrink-start-child">0</property>
                         <property name="wide-handle">True</property>
                         <child>
                           <object class="GtkBox">
                             <property name="hexpand">1</property>
                             <property name="orientation">vertical</property>
+                             <property name="width-request">500</property>
                             <child>
                               <object class="GtkBox">
+                                <property name="orientation">vertical</property>
                                 <property name="margin-end">5</property>
                                 <property name="margin-start">5</property>
                                 <property name="margin-top">2</property>
+                                <property name="spacing">4</property>
                                 <child>
-                                  <object class="GtkLabel" id="label_image_resize_algorithm">
-                                    <property name="label" translatable="yes">Resize algorithm</property>
-                                    <property name="margin-end">2</property>
+                                  <object class="GtkBox">
+                                    <property name="spacing">10</property>
+                                    <child>
+                                      <object class="GtkBox">
+                                        <property name="spacing">5</property>
+                                        <child>
+                                          <object class="GtkLabel" id="label_image_resize_algorithm">
+                                            <property name="label" translatable="yes">Resize algorithm</property>
+                                            <property name="margin-end">2</property>
+                                          </object>
+                                        </child>
+                                        <child>
+                                          <object class="GtkDropDown" id="combo_box_image_resize_algorithm"/>
+                                        </child>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkBox">
+                                        <property name="spacing">5</property>
+                                        <child>
+                                          <object class="GtkLabel" id="label_image_hash_size">
+                                            <property name="label" translatable="yes">Hash size:</property>
+                                            <property name="margin-end">2</property>
+                                          </object>
+                                        </child>
+                                        <child>
+                                          <object class="GtkDropDown" id="combo_box_image_hash_size"/>
+                                        </child>
+                                      </object>
+                                    </child>
                                   </object>
                                 </child>
                                 <child>
-                                  <object class="GtkComboBoxText" id="combo_box_image_resize_algorithm"/>
-                                </child>
-                                <child>
-                                  <object class="GtkLabel" id="label_image_hash_size">
-                                    <property name="label" translatable="yes">Hash size:</property>
-                                    <property name="margin-end">2</property>
-                                    <property name="margin-start">5</property>
+                                  <object class="GtkBox">
+                                    <property name="spacing">10</property>
+                                    <child>
+                                      <object class="GtkBox">
+                                        <property name="spacing">5</property>
+                                        <child>
+                                          <object class="GtkLabel" id="label_image_hash_type">
+                                            <property name="label" translatable="yes">Hash type:</property>
+                                            <property name="margin-end">2</property>
+                                          </object>
+                                        </child>
+                                        <child>
+                                          <object class="GtkDropDown" id="combo_box_image_hash_algorithm"/>
+                                        </child>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkBox">
+                                        <property name="spacing">5</property>
+                                        <child>
+                                          <object class="GtkCheckButton" id="check_button_image_size_ratio">
+                                            <property name="focusable">1</property>
+                                            <property name="label" translatable="yes">Size Ratio Filter</property>
+                                          </object>
+                                        </child>
+                                        <child>
+                                          <object class="GtkEntry" id="entry_image_size_ratio">
+                                            <property name="focusable">1</property>
+                                            <property name="max-width-chars">6</property>
+                                            <property name="width-chars">6</property>
+                                            <property name="text">1.05</property>
+                                            <property name="tooltip-text">Max file size ratio within a group (1.0 = exact same size, 1.05 = within 5% difference, 1.5 = within 50%)</property>
+                                          </object>
+                                        </child>
+                                      </object>
+                                    </child>
                                   </object>
-                                </child>
-                                <child>
-                                  <object class="GtkComboBoxText" id="combo_box_image_hash_size"/>
-                                </child>
-                                <child>
-                                  <object class="GtkLabel" id="label_image_hash_type">
-                                    <property name="label" translatable="yes">Hash type:</property>
-                                    <property name="margin-end">2</property>
-                                    <property name="margin-start">5</property>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkComboBoxText" id="combo_box_image_hash_algorithm"/>
                                 </child>
                               </object>
                             </child>
@@ -560,11 +631,6 @@
                                   </object>
                                 </child>
                                 <child>
-                                  <object class="GtkLabel" id="label_image_similarity_max">
-                                    <property name="label" translatable="yes">  Very High  </property>
-                                  </object>
-                                </child>
-                                <child>
                                   <object class="GtkScale" id="scale_similarity_similar_images">
                                     <property name="digits">0</property>
                                     <property name="draw-value">1</property>
@@ -575,22 +641,48 @@
                                     <property name="value-pos">right</property>
                                   </object>
                                 </child>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkBox">
+                                <property name="margin-bottom">2</property>
+                                <property name="margin-end">5</property>
+                                <property name="margin-start">5</property>
                                 <child>
-                                  <object class="GtkLabel" id="label_similar_images_minimal_similarity">
-                                    <property name="label" translatable="yes">Minimal</property>
-                                    <property name="margin-end">5</property>
-                                    <property name="margin-start">5</property>
+                                  <object class="GtkLabel" id="label_image_similarity_max">
+                                    <property name="label" translatable="yes">Very High</property>
+                                    <property name="halign">start</property>
+                                    <property name="hexpand">1</property>
                                   </object>
                                 </child>
                                 <child>
-                                  <object class="GtkCheckButton" id="check_button_image_ignore_same_size">
-                                    <property name="focusable">1</property>
-                                    <property name="label" translatable="yes">Ignore same size</property>
-                                    <property name="margin-start">7</property>
+                                  <object class="GtkLabel" id="label_similar_images_minimal_similarity">
+                                    <property name="label" translatable="yes">Minimal</property>
+                                    <property name="halign">end</property>
                                   </object>
                                 </child>
                               </object>
                             </child>
+                             <child>
+                               <object class="GtkBox">
+                                 <property name="margin-bottom">2</property>
+                                 <property name="margin-end">5</property>
+                                 <property name="margin-start">5</property>
+                                 <property name="spacing">10</property>
+                                 <child>
+                                   <object class="GtkCheckButton" id="check_button_image_ignore_same_size">
+                                     <property name="focusable">1</property>
+                                     <property name="label" translatable="yes">Ignore same size</property>
+                                   </object>
+                                 </child>
+                                 <child>
+                                   <object class="GtkCheckButton" id="check_button_image_only_same_size">
+                                     <property name="focusable">1</property>
+                                     <property name="label" translatable="yes">Only same size</property>
+                                   </object>
+                                 </child>
+                               </object>
+                             </child>
                             <child>
                               <object class="GtkScrolledWindow" id="scrolled_window_similar_images_finder">
                                 <property name="focusable">1</property>
@@ -612,7 +704,7 @@
                         </child>
                       </object>
                     </property>
-                    <property name="position">5</property>
+                    <property name="position">520</property>
                     <property name="tab">
                       <object class="GtkLabel">
                         <property name="label" translatable="yes">Similar Images</property>
@@ -636,11 +728,6 @@
                               </object>
                             </child>
                             <child>
-                              <object class="GtkLabel" id="label_video_similarity_max">
-                                <property name="label" translatable="yes">  Very High  </property>
-                              </object>
-                            </child>
-                            <child>
                               <object class="GtkScale" id="scale_similarity_similar_videos">
                                 <property name="digits">0</property>
                                 <property name="draw-value">1</property>
@@ -651,18 +738,37 @@
                                 <property name="value-pos">right</property>
                               </object>
                             </child>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkBox">
+                            <property name="margin-bottom">2</property>
+                            <property name="margin-end">5</property>
+                            <property name="margin-start">5</property>
+                            <child>
+                              <object class="GtkLabel" id="label_video_similarity_max">
+                                <property name="label" translatable="yes">Very High</property>
+                                <property name="halign">start</property>
+                                <property name="hexpand">1</property>
+                              </object>
+                            </child>
                             <child>
                               <object class="GtkLabel" id="label_video_similarity_min">
                                 <property name="label" translatable="yes">Minimal</property>
-                                <property name="margin-end">5</property>
-                                <property name="margin-start">5</property>
+                                <property name="halign">end</property>
                               </object>
                             </child>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkBox">
+                            <property name="margin-bottom">2</property>
+                            <property name="margin-end">5</property>
+                            <property name="margin-start">5</property>
                             <child>
                               <object class="GtkCheckButton" id="check_button_video_ignore_same_size">
                                 <property name="focusable">1</property>
                                 <property name="label" translatable="yes">Ignore same size</property>
-                                <property name="margin-start">7</property>
                               </object>
                             </child>
                           </object>
@@ -692,7 +798,7 @@
                           <object class="GtkBox">
                             <property name="margin-end">5</property>
                             <property name="margin-start">5</property>
-                            <property name="spacing">8</property>
+                            <property name="spacing">4</property>
                             <child>
                               <object class="GtkCheckButton" id="check_button_music_title">
                                 <property name="active">1</property>
@@ -714,6 +820,13 @@
                                 <property name="label">Year</property>
                               </object>
                             </child>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkBox">
+                            <property name="margin-end">5</property>
+                            <property name="margin-start">5</property>
+                            <property name="spacing">4</property>
                             <child>
                               <object class="GtkCheckButton" id="check_button_music_bitrate">
                                 <property name="focusable">1</property>
@@ -728,10 +841,18 @@
                             </child>
                             <child>
                               <object class="GtkCheckButton" id="check_button_music_length">
+                                <property name="active">1</property>
                                 <property name="focusable">1</property>
                                 <property name="label">Length</property>
                               </object>
                             </child>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkBox">
+                            <property name="margin-end">5</property>
+                            <property name="margin-start">5</property>
+                            <property name="spacing">8</property>
                             <child>
                               <object class="GtkLabel" id="label_same_music_seconds">
                                 <property name="label">Minimal  fragment second duration</property>
@@ -746,10 +867,17 @@
                                 <property name="fill-level">100</property>
                                 <property name="focusable">1</property>
                                 <property name="hexpand">1</property>
-                                <property name="round-digits">1</property>
+                                <property name="round-digits">0</property>
                                 <property name="value-pos">right</property>
                               </object>
                             </child>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkBox">
+                            <property name="margin-end">5</property>
+                            <property name="margin-start">5</property>
+                            <property name="spacing">8</property>
                             <child>
                               <object class="GtkLabel" id="label_same_music_similarity">
                                 <property name="label">Max difference</property>
@@ -782,7 +910,7 @@
                               </object>
                             </child>
                             <child>
-                              <object class="GtkComboBoxText" id="combo_box_audio_check_type"/>
+                              <object class="GtkDropDown" id="combo_box_audio_check_type"/>
                             </child>
                             <child>
                               <object class="GtkCheckButton" id="check_button_music_approximate_comparison">
@@ -838,6 +966,7 @@
                         <property name="orientation">vertical</property>
                         <child>
                           <object class="GtkBox">
+                            <property name="spacing">4</property>
                             <child>
                               <object class="GtkCheckButton" id="check_button_broken_files_audio">
                                 <property name="active">True</property>
@@ -856,6 +985,11 @@
                                 <property name="label">Archive</property>
                               </object>
                             </child>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkBox">
+                            <property name="spacing">4</property>
                             <child>
                               <object class="GtkCheckButton" id="check_button_broken_files_image">
                                 <property name="active">True</property>
@@ -1073,6 +1207,50 @@
                             <child>
                               <object class="GtkLabel">
                                 <property name="label" translatable="yes">Save</property>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkButton" id="buttons_protect">
+                        <property name="focusable">1</property>
+                        <property name="receives-default">1</property>
+                        <child>
+                          <object class="GtkBox">
+                            <property name="halign">center</property>
+                            <property name="spacing">2</property>
+                            <child>
+                              <object class="GtkImage">
+                                <property name="icon-name">security-high-symbolic</property>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkLabel">
+                                <property name="label" translatable="yes">Protect</property>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkButton" id="buttons_unprotect">
+                        <property name="focusable">1</property>
+                        <property name="receives-default">1</property>
+                        <child>
+                          <object class="GtkBox">
+                            <property name="halign">center</property>
+                            <property name="spacing">2</property>
+                            <child>
+                              <object class="GtkImage">
+                                <property name="icon-name">security-low-symbolic</property>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkLabel">
+                                <property name="label" translatable="yes">Unprotect</property>
                               </object>
                             </child>
                           </object>

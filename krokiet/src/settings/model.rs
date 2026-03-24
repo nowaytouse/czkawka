@@ -91,6 +91,12 @@ pub struct SettingsCustom {
     pub similar_images_sub_resize_algorithm: String,
     #[serde(default)]
     pub similar_images_sub_ignore_same_size: bool,
+    #[serde(default)]
+    pub similar_images_sub_only_same_size: bool,
+    #[serde(default)]
+    pub similar_images_sub_size_ratio_enabled: bool,
+    #[serde(default = "default_size_ratio")]
+    pub similar_images_sub_size_ratio: f64,
     #[serde(default = "default_image_similarity")]
     pub similar_images_sub_similarity: i32,
     #[serde(default = "default_duplicates_check_method")]
@@ -236,7 +242,7 @@ impl Default for SettingsCustom {
 
 pub struct ComboBoxItems {
     pub language: StringComboBoxItem<String>,
-    pub hash_size: StringComboBoxItem<u8>,
+    pub hash_size: StringComboBoxItem<u16>,
     pub resize_algorithm: StringComboBoxItem<FilterType>,
     pub image_hash_alg: StringComboBoxItem<HashAlg>,
     pub duplicates_hash_type: StringComboBoxItem<HashType>,
@@ -277,6 +283,8 @@ pub struct BasicSettings {
     pub use_manual_application_scale: bool,
     #[serde(default = "ttrue")]
     pub play_audio_on_scan_completion: bool,
+    #[serde(default)]
+    pub show_notification_on_scan_completion: bool,
 }
 
 impl Default for BasicSettings {
@@ -444,4 +452,8 @@ pub(crate) fn default_use_manual_application_scale() -> bool {
 }
 pub(crate) fn default_ignored_exif_tags() -> String {
     "Orientation".to_string()
+}
+
+pub(crate) fn default_size_ratio() -> f64 {
+    1.05
 }

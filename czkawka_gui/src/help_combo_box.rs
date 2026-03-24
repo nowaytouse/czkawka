@@ -48,7 +48,6 @@ pub const DUPLICATES_CHECK_METHOD_COMBO_BOX: [CheckMethodStruct; 4] = [
 
 #[derive(Copy, Clone)]
 pub struct AudioTypeStruct {
-    #[expect(unused)]
     pub eng_name: &'static str,
     pub check_method: CheckingMethod,
 }
@@ -66,7 +65,6 @@ pub const AUDIO_TYPE_CHECK_METHOD_COMBO_BOX: [AudioTypeStruct; 2] = [
 
 #[derive(Copy, Clone)]
 pub struct SearchModeStruct {
-    #[expect(unused)]
     pub eng_name: &'static str,
     pub check_method: SearchMode,
 }
@@ -142,4 +140,4 @@ pub const IMAGES_HASH_TYPE_COMBO_BOX: &[ImageHashTypeStruct] = &[
     },
 ];
 
-pub const IMAGES_HASH_SIZE_COMBO_BOX: [i32; 4] = [8, 16, 32, 64];
+pub const IMAGES_HASH_SIZE_COMBO_BOX: [i32; 10] = [8, 16, 32, 64, 256, 512, 1024, 2048, 4096, 8192];

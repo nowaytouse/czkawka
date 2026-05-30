@@ -138,20 +138,37 @@ pub(crate) fn connect_translations(app: &MainWindow) {
     });
 }
 
+fn normalize_locale_tag(tag: &str) -> String {
+    tag.to_lowercase().replace('_', "-")
+}
+
+fn language_idx_for_system_locale(system_tag: &str) -> Option<usize> {
+    let system = normalize_locale_tag(system_tag);
+
+    for (idx, lang) in LANGUAGE_LIST.iter().enumerate() {
+        if system == normalize_locale_tag(lang.short_name) {
+            return Some(idx);
+        }
+    }
+
+    if system.starts_with("zh") {
+        let traditional = system.contains("-tw") || system.contains("-hk") || system.contains("-mo") || system.contains("hant");
+        let target = if traditional { "zh-TW" } else { "zh-CN" };
+        return LANGUAGE_LIST.iter().position(|lang| lang.short_name == target);
+    }
+
+    let system_base = system.split('-').next()?;
+    LANGUAGE_LIST.iter().position(|lang| lang.short_name.split('-').next() == Some(system_base))
+}
+
 pub fn find_the_closest_language_idx_to_system() -> usize {
     let requested_languages = DesktopLanguageRequester::requested_languages();
 
     if let Some(language) = requested_languages.first() {
-        let strip_function = |s: &str| s.chars().take_while(|c| c.is_ascii_alphabetic()).collect::<String>();
-
-        let system_language = strip_function(&language.to_string());
-        info!("System language: {system_language}");
-        for (idx, lang) in LANGUAGE_LIST.iter().enumerate() {
-            let lang_short = strip_function(lang.short_name);
-            info!("Language: {}", lang.short_name);
-            if system_language == lang_short {
-                return idx;
-            }
+        let system_tag = language.to_string();
+        info!("System language: {system_tag}");
+        if let Some(idx) = language_idx_for_system_locale(&system_tag) {
+            return idx;
         }
     }
     0
@@ -234,6 +251,10 @@ fn translate_items(app: &MainWindow) {
     translation.set_subsettings_images_hash_size_text(flk!("subsettings_images_hash_size").into());
     translation.set_subsettings_images_resize_algorithm_text(flk!("subsettings_images_resize_algorithm").into());
     translation.set_subsettings_images_ignore_same_size_text(flk!("subsettings_images_ignore_same_size").into());
+    translation.set_subsettings_images_only_same_size_text(flk!("subsettings_images_only_same_size").into());
+    translation.set_subsettings_images_only_same_size_hint_text(flk!("subsettings_images_only_same_size_hint").into());
+    translation.set_subsettings_images_size_ratio_text(flk!("subsettings_images_size_ratio").into());
+    translation.set_subsettings_images_max_size_ratio_text(flk!("subsettings_images_max_size_ratio").into());
     translation.set_subsettings_images_ignore_same_resolution_text(flk!("subsettings_images_ignore_same_resolution").into());
     translation.set_subsettings_images_max_difference_text(flk!("subsettings_images_max_difference").into());
     translation.set_subsettings_images_duplicates_hash_type_text(flk!("subsettings_images_duplicates_hash_type").into());
@@ -500,6 +521,8 @@ fn translate_items(app: &MainWindow) {
 
     translation.set_context_menu_open_item_text(flk!("context_menu_open_item_text").into());
     translation.set_context_menu_open_parent_text(flk!("context_menu_open_parent_text").into());
+    translation.set_context_menu_protect_text(flk!("context_menu_protect_text").into());
+    translation.set_context_menu_unprotect_text(flk!("context_menu_unprotect_text").into());
     translation.set_context_menu_remove_from_results_text(flk!("context_menu_remove_from_results_text").into());
     translation.set_context_menu_remove_all_from_folder_text(flk!("context_menu_remove_all_from_folder_text").into());
     translation.set_context_menu_remove_all_from_folder_recursive_text(flk!("context_menu_remove_all_from_folder_recursive_text").into());
@@ -616,6 +639,7 @@ pub(crate) fn translate_select_mode(select_mode: SelectMode) -> SharedString {
         SelectMode::SelectAllExceptOldest => flk!("selection_all_except_oldest").into(),
         SelectMode::SelectAllExceptLongestPath => flk!("selection_all_except_longest_path").into(),
         SelectMode::SelectAllExceptShortestPath => flk!("selection_all_except_shortest_path").into(),
+        SelectMode::SelectAllExceptHighestQuality => flk!("selection_all_except_highest_quality").into(),
         SelectMode::SelectCustom => flk!("selection_custom_select_unselect").into(),
     }
 }
@@ -650,5 +674,33 @@ fn apply_similar_videos_audio_preset(app: &MainWindow) {
             settings.set_similar_videos_audio_maximum_difference(6.0);
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod language_detection_tests {
+    use super::{LANGUAGE_LIST, language_idx_for_system_locale};
+
+    fn idx(short_name: &str) -> usize {
+        LANGUAGE_LIST.iter().position(|lang| lang.short_name == short_name).expect("language in LANGUAGE_LIST")
+    }
+
+    #[test]
+    fn matches_zh_cn_locale_tags() {
+        for tag in ["zh-CN", "zh_CN", "zh-Hans-CN", "zh"] {
+            assert_eq!(language_idx_for_system_locale(tag), Some(idx("zh-CN")), "tag: {tag}");
+        }
+    }
+
+    #[test]
+    fn matches_zh_tw_locale_tags() {
+        for tag in ["zh-TW", "zh_Hant_TW", "zh-Hant-HK"] {
+            assert_eq!(language_idx_for_system_locale(tag), Some(idx("zh-TW")), "tag: {tag}");
+        }
+    }
+
+    #[test]
+    fn matches_english_base_locale() {
+        assert_eq!(language_idx_for_system_locale("en-US"), Some(idx("en")));
     }
 }

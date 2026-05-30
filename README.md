@@ -53,6 +53,16 @@ You can read more about the 11.0.0 release, its new features, and the issues tha
 - English article - https://medium.com/@qarmin/czkawka-krokiet-11-0-0f6cea385934
 - Polish article - https://medium.com/@qarmin/czkawka-krokiet-11-0-c95ee35eccc2
 
+## Fork-specific features (all-features branch)
+
+This fork adds the following on top of upstream `qarmin/czkawka`:
+
+- **File protection** – mark any result as protected so it is never deleted, moved, hardlinked, symlinked or renamed by the app. Protected files stay visible in the results with an amber marker and a disabled checkbox, and are remembered across scans and restarts (stored in `protected_files.json`). Protect/unprotect a whole selection with the toolbar buttons, or a single file from the right-click context menu; clear the whole set from Settings.
+- **Select all except highest quality** – a new selection mode in the Similar Images tool that spares the item with the largest pixel count in each duplicate group, checking all lower-quality copies for deletion.
+- **`run_gui.py` launcher** – interactive script to choose Krokiet or Czkawka at startup; rebuilds when `src/`, `ui/`, `Cargo.toml`, `build.rs`, or `Cargo.lock` change.
+- **Simplified Chinese (zh-CN)** – Noto Sans SC bundled in Krokiet/Cedinia; fork strings synced with `just sync-zh-cn`; system locales like `zh` / `zh-CN` select zh-CN on first run.
+- **GTK layout fixes** – several upstream GTK measurement warnings resolved; default window size increased to 1200×700 to prevent layout overflow.
+
 ## Usage, installation, compilation, requirements, license
 
 Each tool uses different technologies, so you can find instructions for each of them in the appropriate file:

@@ -74,8 +74,29 @@ The project will remain available in the repository. For some time I will ensure
 - Added installation scripts (`misc/install_scripts/`) for Linux (apt/dnf/pacman/zypper), macOS (Homebrew), and Windows (winget)
 
 ## Fork Modifications (nowaytouse/czkawka)
-### Local additions kept during upstream sync
-- Extended Similar Images hash sizes up to `8192`, added `only same size` and `size ratio` filters, and kept exact size display in results.
+
+### Dependency modernization — 2026-06-02
+
+- **symphonia 0.6** — updated probe/decode API in audio fingerprinting and broken-file audio checks.
+- **nom-exif 3.6** — `MediaSource::open`, `parse_exif`, and revised error/EXIF value types for image orientation.
+- **quick-xml 0.40**, **sevenz-rust2 0.21** — minor crate bumps in broken-file validation.
+- **bincode 2** — cache read/write uses `config::legacy().with_variable_int_encoding()` so existing on-disk cache files from bincode 1.3+ remain compatible; centralized in `czkawka_core/src/common/cache/bincode_cache.rs`.
+- **Slint 1.16.1** — aligned `krokiet` and `cedinia` manifests to current Slint release line (`slint`/`slint-build`), matching the lockfile and current build output.
+- Manifest refresh for secondary crates: `log 0.4.29`, `chrono 0.4.44`, `rust-embed 8.11`, `tempfile 3.27`, `regex 1.12`, `num_enum 0.7.6`, and `trash 5.2.6` across `czkawka_core`, `krokiet`, and `cedinia`.
+- **bincode 3** is not adopted yet (would require a separate wire-format migration).
+
+### Upstream sync — 2026-06-02 (`66db83f`, merges `qarmin/czkawka` through `4fab31c`)
+
+- Merged upstream **geometric invariance** for Similar Images ([#1944](https://github.com/qarmin/czkawka/pull/1944)) into Krokiet, Cedinia, GTK, and CLI while keeping fork parameters (`only_same_size`, `size_ratio`, hash sizes up to `8192`).
+- Similar-images cache filenames now include the geometric-invariance mode; existing caches are regenerated (same as upstream).
+- Resolved merge conflicts in `czkawka_core`, `czkawka_gui`, `czkawka_cli`, `cedinia`, and `krokiet`.
+
+### Fork-only changes (retained across upstream syncs)
+
+- Extended Similar Images hash sizes up to `8192`, `only same size` and `size ratio` filters, and exact size display in results.
+- Krokiet file protection (visible per-row marker; post-scan marking deferred via `invoke_from_event_loop` in `file_protection/connect.rs`).
+- UI modernisation pass for Slint frontends (Krokiet + Cedinia): refreshed theme palette, modernized action bars/top bars/bottom navigation, card-style surfaces for main content, and updated popup/list/table styling with improved visual hierarchy and spacing.
+- Simplified Chinese: Noto Sans SC in Krokiet/Cedinia; `just sync-zh-cn` for fork zh-CN strings.
 - Preserved the GTK4 migration work in `czkawka_gui`, including the ColumnView-based simple tabs, image preview improvements, and related stability fixes.
 - Kept the fork-specific file protection UX and batch-selection improvements in the GTK frontend.
 - Retained the raised cache/image allocation limits used for very large Similar Images hashes.

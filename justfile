@@ -79,9 +79,28 @@ bench:
 bench_clean:
     rm -rf target/criterion
 
+# Requires cargo-edit. Fontique follows Slint's API version, not its independent latest release.
+upgrade-check:
+    cargo search bincode --limit 1
+    cargo search fontique --limit 1
+    cargo upgrade --dry-run --incompatible allow --pinned allow --ignore-rust-version --exclude bincode --exclude fontique
+    cargo upgrade --dry-run --manifest-path ci_tester/Cargo.toml --incompatible allow --pinned allow --ignore-rust-version
+    cargo upgrade --dry-run --manifest-path misc/test_image_perf/Cargo.toml --incompatible allow --pinned allow --ignore-rust-version
+    cargo upgrade --dry-run --manifest-path misc/test_read_perf/Cargo.toml --incompatible allow --pinned allow --ignore-rust-version
+    cargo upgrade --dry-run --manifest-path misc/test_compilation_speed_size/Cargo.toml --incompatible allow --pinned allow --ignore-rust-version
+    cargo update --dry-run --ignore-rust-version
+    uv lock --project misc --upgrade --dry-run --prerelease disallow
+
+# Updates files; review compatibility and run the required gates before committing.
 upgrade:
-    cargo +nightly -Z unstable-options update --breaking
-    cargo update
+    cargo upgrade --incompatible allow --pinned allow --ignore-rust-version --exclude bincode --exclude fontique
+    cargo upgrade --manifest-path ci_tester/Cargo.toml --incompatible allow --pinned allow --ignore-rust-version
+    cargo upgrade --manifest-path misc/test_image_perf/Cargo.toml --incompatible allow --pinned allow --ignore-rust-version
+    cargo upgrade --manifest-path misc/test_read_perf/Cargo.toml --incompatible allow --pinned allow --ignore-rust-version
+    cargo upgrade --manifest-path misc/test_compilation_speed_size/Cargo.toml --incompatible allow --pinned allow --ignore-rust-version
+    cargo update --ignore-rust-version
+    cp misc/pyproject.toml .
+    uv lock --upgrade --prerelease disallow
 
 macos_gui_clippy_features := "krokiet/audio,krokiet/femtovg,krokiet/femtovg_wgpu,krokiet/heif,krokiet/libavif,krokiet/libraw,krokiet/skia_opengl,krokiet/software,krokiet/winit_femtovg,krokiet/winit_skia_opengl,krokiet/winit_software,krokiet/xdg_portal_trash,cedinia/femtovg,cedinia/femtovg_wgpu,cedinia/skia_opengl,cedinia/software,cedinia/winit_femtovg,cedinia/winit_skia_opengl,cedinia/winit_software"
 
@@ -317,7 +336,7 @@ android_symbolize dump:
     "$ANDROID_NDK_HOME/ndk-stack" -sym target/aarch64-linux-android/debug -dump {{dump}}
 
 # Build a signed release AAB suitable for Google Play Store upload.
-# Requires gradle 8.9+ in PATH (e.g. sdk install gradle 8.9 via sdkman).
+# Requires compatible stable Gradle 9.6.0+ and JDK 17+ in PATH.
 # The libcedinia.so is compiled by cargo-apk and the DEX is already embedded
 # in the .so via include_bytes! – no separate Java compilation is needed.
 android_build_aab:
@@ -394,6 +413,7 @@ translate:
 sync-zh-cn:
     uv run python misc/fill_zh_cn_missing.py
     uv run misc/ai_translate/validate_translations.py krokiet/i18n --languages zh-CN
+    uv run misc/ai_translate/validate_translations.py czkawka_core/i18n --languages zh-CN
 
 sync-fork-i18n: sync-zh-cn
 

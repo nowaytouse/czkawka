@@ -117,6 +117,74 @@ The upstream source code remained available for manual builds at this release. T
 
 ## Fork Modifications (nowaytouse/czkawka)
 
+### Default-branch upstream synchronization - 2026-10-30
+
+- Re-fetched the official and fork refs. Official master is still eb8b91db; `all-features` already contains every upstream commit. The fork's old `master` was 43 commits ahead and 33 behind upstream, and was an ancestor of `all-features` with no unique commits missing from that branch.
+- Fast-forwarded the fork's default `master` to the maintained `all-features` history, preserving every existing master commit and the integrated upstream updates. Both published branches now share the same tip; no upstream merge or history rewrite was needed. Documented this publication step for future maintenance.
+- Preserved GTK removal, Krokiet-only features, 8192 hash sizes, independent Exact File Names state, file protection, preview guards, zh-CN fonts and legacy cache encoding. This change only updates documentation and branch publication.
+- Saved the three pre-existing, uncommitted Cargo/container dependency edits in the named local stash `pre-master-sync dependency edits 2026-10-30`; they are preserved separately and are not part of this publication. Existing stashes, app bundles and backups remain untouched.
+- Checked ancestry, documentation diffs and fork branch parity. No new build, test, dependency refresh or runtime acceptance is claimed. Publication uses `[skip ci]` under the existing CI-budget constraint; no hosted CI dispatch, rerun or monitoring was performed.
+
+### Runner migration notice and rolling dependency ranges - 2026-10-29
+
+- Replaced `ubuntu-latest` in Quality, Android and Linux-to-Windows jobs with the current GitHub-hosted GA label `ubuntu-26.04`, addressing the platform migration notice without disabling warnings or checks. Kept Ubuntu 24.04 Linux artifact builders to preserve their existing ABI baseline.
+- Changed normal CI Rust setups to the current `stable` channel, while retaining the explicit Rust 1.94.1 minimum-version regression job. No jobs, matrices or triggers were added.
+- Reviewed existing dependency edits and kept current stable ZIP 9.1.3, lopdf 0.46.0, usvg 0.49.0 and handsome_logger 0.10.0. Updated standalone logger dependencies and migrated `set_write_once(true)` to `set_single_write(true)` without changing the rotating logger's whole-record behavior.
+- Centralized Slint runtime/build requirements in the workspace, allowing reviewed-minor patch releases rather than exact patch freezes. Kept the compatible Fontique 0.11 series instead of adding an ineffective second 0.12 copy. Bincode 2.0.1 remains the documented cache-compatibility exception.
+- Replaced Python quality-tool exact freezes with rolling stable lower bounds (Ruff 0.17.3, mypy 2.4.0 and ty 0.0.93). Extended dependency preview/update recipes to include transitive Rust and Python resolutions and to surface exception versions for review; lockfiles and Action SHAs still provide reproducibility.
+- Advanced the opt-in Android previews to AGP 9.6.0-alpha02 and KGP 2.5.0-Beta2. Retained SDK/NDK levels, runtime permissions and built-in Kotlin. Kept the verified official Ubuntu 26.10 multi-platform Docker digest; no image build or APK acceptance is claimed.
+- Rechecked official master at eb8b91db with no newer commits. Preserved GTK removal, Krokiet-only fork behavior, exact-filename state, file protection, previews/notifications, 8192 parameters, zh-CN fonts and legacy cache encoding.
+- Workflow syntax and dependency metadata/previews were checked, but full quality/build/test/Gradle gates and hosted CI were not run. Publication was subsequently requested; this maintenance commit uses `[skip ci]` to honor the CI budget. No workflow checks were removed, and no manual CI dispatch, rerun or monitoring was performed. Historical run notices remain unchanged; the new runner configuration applies to future runs.
+
+### Warning visibility and filesystem reliability - 2026-10-19
+
+- Fixed inherited Krokiet batch-rename paths that could replace an existing filename or extension target. Destination checks include dangling symlinks and surface inspection failures; batches are ordered so two selected items cannot silently replace each other's destination. Single-row rename uses the same check and rejects dot names and NUL characters. External concurrent destination changes can still race with the checked rename; no atomic no-replace guarantee is claimed.
+- Replaced test-only rename implementations with real filesystem regressions while retaining the model-processor mock at its own test boundary.
+- Made Android Java class cleanup fail closed instead of silently bundling stale classes after a cleanup failure. Retained successful javac/D8 diagnostics and both output streams on errors; added host-runnable cleanup and diagnostic regressions without requiring an Android SDK.
+- Hardened regression-fixture materialization: reject traversal, absolute/ambiguous paths, duplicate entries and file/symlink ancestors before writing; create files exclusively and symlinks last to prevent case-alias redirection. Refuse stale test roots instead of deleting unknown contents and report cleanup failures. Valid file bytes, mtimes and intentionally broken symlinks remain supported.
+- Reviewed the existing dependency edits: retained sevenz-rust2 0.24.1, AGP 9.5.0-alpha10 and setup-java 6.1.0, and kept Fontique 0.11.1 aligned with Slint 1.18.1. Ubuntu 26.10 is now stable, but its proposed registry digest could not be independently verified, so the previously verified 26.04 pin remains. Preserved the original edits in a named local stash.
+- Rechecked official master at eb8b91db with no newer commits. GTK removal, 8192 hash sizes, independent Exact File Names state, file protection, preview/notification generation guards, zh-CN fonts and legacy cache encoding are unchanged. No hosted CI monitoring, release bundle replacement, APK/device or live GUI acceptance is claimed.
+- Local validation passed on macOS ARM64 / Rust 1.94.1: final warning-free `just fix` and `just clip`, locked workspace tests (383 passed, zero failed, six existing ignored cases), five standalone fixture tests with strict clippy, zh-CN validation and strict Gradle configuration/task/dependency checks. The rename collision tests first failed against the old production paths and passed after the fix; the real archive-driven CLI integration suite was not run.
+
+### Upstream check and Android preview dependencies - 2026-10-14
+
+- Refetched official and fork refs and verified that upstream master still ends at eb8b91db (12.0.2). No newer official commits were available; preserved GTK removal, 8192 hash sizes, independent Exact File Names state, protection/selection guards, asynchronous previews/notifications, zh-CN fonts and legacy cache bytes.
+- Adopted the explicitly requested latest Android previews: AGP 9.5.0-alpha09 and Kotlin Gradle plugin 2.5.0-Beta1. A real Gradle trace identified the bundled KGP 2.2.10 as the caller of deprecated `Configuration.setVisible`; the documented higher-KGP classpath upgrade removes the warning. Kept built-in Kotlin enabled and the updated resource-directory DSL, without a legacy Kotlin plugin or warning suppression.
+- Updated the Android workflow from NDK r27 to stable r30 LTS (30.0.16248370). App SDK levels, signing and permission behavior are unchanged; local Gradle configuration checks are not Android package/device acceptance.
+- Preserved and refreshed the existing stable Rust dependency updates, including ZIP 9.0.3, sevenz-rust2 0.24.0, rodio 0.23.0 and rust-embed 8.13.0, plus standalone tool updates. Kept fontique 0.11.1 matched to Slint 1.18.1 and excluded independent fontique upgrades from the helper. Retained the documented stable Docker base and bincode cache encoding.
+- Adapted the standalone regression tester to ZIP 9's fallible filename API. Invalid entry names fail with the archive path and entry index instead of being silently skipped or converted lossily; existing entry normalization and timestamps are retained.
+- Removed the macOS conditional-dependency warnings without disabling backends: XDG portal dependencies are now Linux-only, and the pure-Rust RAW dependency is explicitly referenced in LibRaw builds for dependency lint. The Linux portal graph and the warning-free platform-compatible clippy configuration were checked.
+- Restored the tracked CLAUDE.md link to AGENTS.md with user approval. Preserved the pre-existing dependency edits in a named stash before integration; existing app bundles and older backups were untouched.
+- Local validation passed: warning-free `just fix`/`just clip`, locked workspace tests (377 passed, zero failed, six ignored), both changed standalone all-target checks and zh-CN validation. Gradle help, app task registration and resolved build dependencies passed strict warning checks. The local host has no Android SDK/NDK; no APK/device/live GUI acceptance or hosted CI result is claimed.
+
+### Rolling latest-stable dependencies - 2026-10-03
+
+- Made rolling dependency maintenance an explicit fork policy in `AGENTS.md` and `DEPENDENCIES.md`. Added `just upgrade-check` and extended `just upgrade` to cover major and exact-pinned stable releases across the workspace and standalone tools. Updates require compatibility fixes, the normal quality gates and a clean fork push/pull handoff; no background CI monitor is installed.
+- Refreshed workspace manifests and `Cargo.lock`, including lofty 0.25.4, lopdf 0.45.0, sevenz-rust2 0.23.0, rawler 0.8.0, ruzstd 0.9.0, yaml-rust2 0.13.0 and optional libheif-rs 3.0.0. Retained Slint/slint-build 1.18.1, fontique compatibility, optional decoder features and Krokiet hash sizes up to 8192.
+- Updated the independent regression/benchmark tool dependencies, removed unused benchmark dependencies and fixed the image benchmark's ARM-only unused-mut warning. The icon helper remains a target-less manifest template and is reviewed separately (editpe 0.2.4).
+- Updated Python quality tools to Ruff 0.16.8, mypy 2.4.0 and ty 0.0.84; kept Python 3.13 as a minimum instead of restricting all runs to that single minor version.
+- Pinned bincode to 2.0.1: published 3.0.0 intentionally does not compile and has no serde feature. Kept the existing legacy cache encoding and documented the replacement migration requirements instead of claiming a version-only upgrade.
+- Updated active GitHub Actions to verified release SHAs, Android Gradle plugin to stable 9.4.1 and the Docker base to digest-pinned Ubuntu 26.04. Rejected the previous local AGP alpha and Ubuntu 26.10 development image. Android builds require compatible Gradle 9.6.0+ and JDK 17+.
+- Validated locally on macOS ARM64: `just fix` with the new Python tools, `just clip`, locked workspace tests (377 passed, zero failed, six ignored), standalone tool checks and a core check on latest stable Rust 1.99.0. The two existing cfg-specific ashpd/rawler manifest warnings remain; no code warnings were introduced. No hosted CI, Docker/Android runtime or live GUI validation is claimed, and existing app bundles were not replaced.
+
+### Exact File Names GUI reliability - 2026-10-01
+
+- Exposed the existing image preview toggle in Exact File Names subsettings and included the tab label in Krokiet's translated sidebar width measurement. The tab uses Krokiet's existing on-demand side preview rather than loading thumbnails for every result row.
+- Kept protected rows unchecked when keyboard Space toggles a focused selection, including large selections. Scan completion now applies protection marks to the tab that started the scan even if the user switches tabs before it finishes.
+- Cancelled pending image preview loads when switching tabs or starting a new scan so an old image cannot reappear with new results.
+
+### Filename cleanup and reliability - 2026-09-27
+
+- Added an independent Exact File Names tab to Krokiet. It reuses the existing name scanner without content hashing, matches the complete case-sensitive basename across folders, supports allowed-extension filtering, and keeps scan results and selections separate from Duplicate Files.
+- Kept deletion manual and retained reference-folder handling, protected-file checks, confirmations, and trash behavior. Added regressions for different contents and sizes, Unicode filenames, extension and case distinctions, reference folders, and non-UTF-8 names.
+- The Exact File Names tab does not offer hardlink or symlink actions because same-name files may contain different data.
+- Name and Size + Name scans now skip unsupported non-UTF-8 file paths with warnings instead of potentially grouping distinct raw names through lossy text conversion. Fork zh-CN maintenance restores and validates the new UI strings and this core safety warning.
+- Moved macOS scan-completion notification dispatch to a detached worker so the legacy backend cannot pump a nested main run loop in the GUI callback. Added a worker-thread regression; live GUI/Space-switch crash reproduction remains a manual acceptance check.
+- Exposed the persisted highest-quality selection visibility setting in Krokiet Settings. Similar Images still supports all fork hash dimensions through `8192`; `16384` / `16K` remains unsupported.
+- Updated Slint and slint-build to 1.18.1 for both Slint frontends, Krokiet fontique to 0.11.1, and compatible stable lockfile dependencies. Slint includes the [Wayland window-width restoration fix](https://github.com/slint-ui/slint/pull/13245); bincode 2 legacy cache encoding is unchanged.
+- Enabled quality CI for `all-features`, added lockfile-enforced regression tests, disabled incremental CI builds, cached only Cargo sources, and updated checkout/upload-artifact to 7.0.1 and cache to 6.1.0.
+- Kept local `Krokiet.app` build bundles out of version control without modifying the existing bundle.
+
 ### Upstream sync - 2026-09-24 (through `eb8b91db`, release `12.0.2`)
 
 - Merged upstream 12.0.2 and the subsequent Windows GNU stack-size fix, including CLI-triggered Krokiet scans, popup sizing, non-finite numeric input rejection, XDG portal trash updates, rollback error reporting, and AVIF test and license fixes.

@@ -13,9 +13,10 @@ env:
 
 jobs:
   krokiet-compiled-on-linux:
-    runs-on: ubuntu-latest
+    # Select the current GA image explicitly during the latest-label migration.
+    runs-on: ubuntu-26.04
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install dependencies
         run: |
@@ -24,7 +25,7 @@ jobs:
 
       - name: Setup rust version
         run: |
-          rustup default 1.94.1
+          rustup default stable
           rustup target add x86_64-pc-windows-gnu
 
       - name: Download rcedit
@@ -59,7 +60,7 @@ jobs:
             windows_krokiet_on_linux.exe
 
       - name: Upload artifacts
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: krokiet-windows-on-linux-${{ github.sha }}
           path: |
@@ -67,7 +68,7 @@ jobs:
           if-no-files-found: error
 
       - name: Release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         if: ${{ github.ref == 'refs/heads/master' && vars.HAVE_PAT_REPOSITORY_TOKEN == '1' }}
         with:
           tag_name: "Nightly"
@@ -80,11 +81,11 @@ jobs:
   krokiet-compiled-on-windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup rust version
         run: |
-          rustup default 1.94.1
+          rustup default stable
 
       - name: Download rcedit
         run: |
@@ -124,7 +125,7 @@ jobs:
         run: pwsh misc/pack_all_backends.ps1 -Binary windows_krokiet_on_windows_all_backends.exe -OutputZip windows_krokiet_on_windows_all_backends.zip
 
       - name: Upload artifacts
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: krokiet-windows-on-windows-${{ github.sha }}
           path: |
@@ -135,7 +136,7 @@ jobs:
           if-no-files-found: error
 
       - name: Release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         if: ${{ github.ref == 'refs/heads/master' && vars.HAVE_PAT_REPOSITORY_TOKEN == '1' }}
         with:
           tag_name: "Nightly"
@@ -149,11 +150,11 @@ jobs:
   windows-tests:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup rust version
         run: |
-          rustup default 1.94.1
+          rustup default stable
 
       # Both additional features and gtk gui are non-testable due really complicated setup of environment on Windows
       - name: Test

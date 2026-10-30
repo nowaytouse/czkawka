@@ -47,9 +47,11 @@ You can read more about the 12.0 release, its new features, and the issues that 
 - English article - https://medium.com/@qarmin/krokiet-czkawka-12-0-6fa09c43c3b9
 - Polish article - https://medium.com/@qarmin/krokiet-czkawka-12-0-c5dad2116793
 
-## Fork-specific features (all-features branch)
+## Fork-specific features (master and all-features branches)
 
-This branch tracks upstream [`qarmin/czkawka`](https://github.com/qarmin/czkawka) `master` (last merged: `eb8b91db`, release `12.0.2`) and adds:
+This fork tracks upstream [`qarmin/czkawka`](https://github.com/qarmin/czkawka) `master` (last merged: `eb8b91db`, release `12.0.2`; rechecked on 2026-10-30 with no newer commits) and adds:
+
+Development takes place on `all-features`; the fork's default `master` publishes the same history by fast-forward. Both branches include every current upstream commit. The previous `master` comparison showing 33 commits behind referred to its old branch tip; those official commits were already integrated into `all-features`.
 
 ### From upstream (merged regularly)
 
@@ -59,23 +61,39 @@ This branch tracks upstream [`qarmin/czkawka`](https://github.com/qarmin/czkawka
 ### Fork-only
 
 - **File protection** - mark any result as protected so it is never deleted, moved, hardlinked, symlinked or renamed by the app. Protected files stay visible in the results with an amber marker and a disabled checkbox, and are remembered across scans and restarts (stored in `protected_files.json`). Protect/unprotect a whole selection with the toolbar buttons, or a single file from the right-click context menu; clear the whole set from Settings.
+- **Exact File Names tab** - an independent Krokiet tool groups matching filenames, including extensions and letter case, across folders without comparing file contents or sizes. Its scan results and selections stay separate from Duplicate Files. Allowed extensions and the general file-size limits can restrict the scan. Selecting an image row shows the standard Krokiet preview when Image preview is enabled in this tab's subsettings. Matching names do not prove identical content; review results before using the existing protected-file, reference-folder, confirmation, and trash safeguards. Unsupported non-UTF-8 file paths are skipped with a warning instead of being grouped through lossy conversion.
 - **Similar Images extras** - hash sizes up to `8192`, **only same size** filter, **size ratio** filter, and exact byte size in results (on top of upstream similarity settings).
-- **Select all except highest quality** - selection mode in Similar Images that spares the largest pixel count in each group (file size breaks ties).
+- **Select all except highest quality** - selection mode in Similar Images that spares the largest pixel count in each group (file size breaks ties). Its visibility can be changed in Settings and is remembered across restarts.
+- **macOS scan notifications** - notification dispatch runs outside the GUI thread to avoid nested main-loop processing by the legacy notification backend.
 - **Modernized Krokiet UI** - updated color system, clearer active and hover states, improved spacing, and refreshed popup and list styling.
 - **Simplified Chinese (zh-CN)** - Noto Sans SC is bundled in Krokiet; maintain it with `just sync-zh-cn`; system locales such as `zh`, `zh-CN`, and `zh-Hans-CN` map to zh-CN on first run.
 - **Krokiet-only fork policy** - the legacy `czkawka_gui` GTK source, packaging, and launchers are intentionally removed. CLI and Cedinia follow upstream behavior; shared core changes are limited to capabilities required by Krokiet and cache compatibility.
+- **Reliability maintenance** - Krokiet rejects existing rename destinations, including dangling symlinks, and orders batch renames to prevent intra-batch collisions. Android builds stop if stale Java classes cannot be removed and retain compiler diagnostics. The regression harness validates fixture paths and creates fresh, non-overwriting test trees. These checks are not a sandbox against concurrent external filesystem changes.
 
 ### Dependency stack (fork maintenance)
 
-The fork keeps **bincode 2** with the legacy wire format so existing cache binaries remain readable. Other dependency versions follow the merged upstream baseline unless Krokiet requires a targeted change. See [Changelog.md](Changelog.md) under *Fork Modifications*.
+**Rolling latest-stable dependencies are a fork feature.** `just upgrade-check` previews workspace/standalone Rust requirements, transitive updates and Python tools, and reports the current releases of contract exceptions. `just upgrade` updates Cargo lockfiles and refreshes the local Python lock with stable releases. Python tools use rolling lower bounds rather than exact freezes. Changes still require API migration, feature validation and the normal quality gates before publication. Build-tool and container versions are reviewed alongside Rust crates; prereleases are opt-in. See [DEPENDENCIES.md](DEPENDENCIES.md) for the procedure and reviewed exceptions.
+
+The fork keeps exact **bincode 2.0.1** with the legacy wire format so existing cache binaries remain readable; bincode 3.0.0 is a non-compiling retirement notice, not a usable update. Krokiet and Cedinia share **Slint 1.18.1** runtime/build requirements in `[workspace.dependencies]`, permitting compatible patch releases instead of exact pins. Fontique follows Slint's API series, not its independent newest series; new Slint minor/major releases are reviewed by the upgrader. `Cargo.lock` records exact resolved versions for reproducibility. See [Changelog.md](Changelog.md) under *Fork Modifications*.
+
+Android build dependencies have an explicit preview opt-in: **AGP 9.6.0-alpha02** and **Kotlin Gradle plugin 2.5.0-Beta2**, checked against published Maven metadata. The Kotlin runtime override keeps Android's documented upgrade mechanism and built-in Kotlin enabled. Android workflow builds use stable **NDK r30 LTS**; app SDK levels and runtime permissions are unchanged. Gradle resolution and APK/device acceptance have not been run for this source refresh.
+
+Quality CI also runs on `all-features`, uses the committed lockfile, checks default and software-only feature configurations, and runs workspace regression tests. Only downloaded Cargo sources are cached, not compiled build directories.
+
+Moving `ubuntu-latest` jobs explicitly select the current GitHub-hosted GA image, **Ubuntu 26.04**, avoiding the migration notice. Linux artifact builders keep their **Ubuntu 24.04** ABI baseline. Normal CI toolchains follow Rust `stable`; the dedicated minimum-Rust regression job stays at `1.94.1`. Docker uses verified digest-pinned **Ubuntu 26.10**. These are separate compatibility and reproducibility contracts, not blanket version freezes.
 
 ### Maintaining the fork
 
 ```bash
 git fetch upstream
 git merge upstream/master   # preserve the GTK deletion and Krokiet-only features
+just upgrade-check          # review latest stable dependencies and migrate available updates
 just fix
+just clip
+cargo test --locked --workspace
 ```
+
+After reviewing and committing the intended changes, push `origin/all-features`, fast-forward local `master` from `all-features` with `git merge --ff-only all-features`, and push `origin/master`. Return to `all-features` and verify both fork branches match, neither is behind upstream, and the worktree is clean. Preserve existing edits and backups before switching branches.
 
 See [AGENTS.md](AGENTS.md) for i18n (`just sync-zh-cn`) and architecture notes.
 

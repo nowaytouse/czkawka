@@ -231,6 +231,40 @@ export component ToolSettings {
         }
 
         VerticalLayout {
+            visible: GuiState.active_tab == ActiveTab.ExactFilenames;
+            spacing: 5px;
+            padding: 10px;
+            SubsettingsHeader { }
+
+            CheckBoxWrapper {
+                text: Translations.settings_duplicate_image_preview_text;
+                checked <=> Settings.duplicate_image_preview;
+                height: 25px;
+            }
+
+            Text {
+                text: Translations.subsettings_duplicates_exact_name_hint_text;
+                wrap: word-wrap;
+                font-size: FontSizes.normal;
+                vertical-stretch: 0;
+            }
+
+            TextComponent {
+                name: Translations.settings_allowed_extensions_text;
+                model <=> Settings.allowed_extensions;
+            }
+
+            Text {
+                text: Translations.subsettings_duplicates_exact_name_warning_text;
+                wrap: word-wrap;
+                font-size: FontSizes.normal;
+                vertical-stretch: 0;
+            }
+
+            Rectangle { }
+        }
+
+        VerticalLayout {
             visible: GuiState.active_tab == ActiveTab.BigFiles;
             spacing: 5px;
             padding: 10px;

@@ -3,7 +3,7 @@ name = "cedinia"
 version = "12.0.2"
 authors = ["Rafał Mikrut <mikrutrafal@protonmail.com>"]
 edition = "2024"
-rust-version = "1.94.1"
+rust-version.workspace = true
 description = "Android touch-friendly GUI for Czkawka Core - named after the Battle of Cedynia (972 AD)"
 license = "GPL-3.0-only"
 repository = "https://github.com/qarmin/czkawka"
@@ -30,7 +30,7 @@ xxhash-rust = { version = "0.8", features = ["xxh3"] }
 # Translations
 i18n-embed = { version = "0.16", features = ["fluent-system", "desktop-requester"] }
 i18n-embed-fl = "0.10"
-rust-embed = { version = "8.13", features = ["debug-embed"] }
+rust-embed = { version = "8.14", features = ["debug-embed"] }
 
 
 [target.'cfg(target_os = "android")'.dependencies]

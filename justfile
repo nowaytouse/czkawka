@@ -289,11 +289,12 @@ bench:
 bench_clean:
     rm -rf target/criterion
 
-# Requires cargo-edit. Fontique follows Slint's API version, not its independent latest release.
+# Requires cargo-edit. Review the exceptions in DEPENDENCIES.md before changing their sources.
 upgrade-check:
     cargo search bincode --limit 1
     cargo search fontique --limit 1
-    cargo upgrade --dry-run --incompatible allow --pinned allow --ignore-rust-version --exclude bincode --exclude fontique
+    cargo search little_exif --limit 1
+    cargo upgrade --dry-run --incompatible allow --pinned allow --ignore-rust-version --exclude bincode --exclude fontique --exclude little_exif
     cargo upgrade --dry-run --manifest-path ci_tester/Cargo.toml --incompatible allow --pinned allow --ignore-rust-version
     cargo upgrade --dry-run --manifest-path misc/test_image_perf/Cargo.toml --incompatible allow --pinned allow --ignore-rust-version
     cargo upgrade --dry-run --manifest-path misc/test_read_perf/Cargo.toml --incompatible allow --pinned allow --ignore-rust-version
@@ -309,7 +310,7 @@ upgrade-check:
 
 # Updates files; review compatibility and run the required gates before committing.
 upgrade:
-    cargo upgrade --incompatible allow --pinned allow --ignore-rust-version --exclude bincode --exclude fontique
+    cargo upgrade --incompatible allow --pinned allow --ignore-rust-version --exclude bincode --exclude fontique --exclude little_exif
     cargo upgrade --manifest-path ci_tester/Cargo.toml --incompatible allow --pinned allow --ignore-rust-version
     cargo upgrade --manifest-path misc/test_image_perf/Cargo.toml --incompatible allow --pinned allow --ignore-rust-version
     cargo upgrade --manifest-path misc/test_read_perf/Cargo.toml --incompatible allow --pinned allow --ignore-rust-version
@@ -354,12 +355,9 @@ fix:
 
     bash misc/run_checks.sh
 
-    cargo +nightly fmt
+    cargo fmt
     just _clippy_all_features
-    cargo +nightly fmt
-    # stable rustfmt warns that the nightly-only import options in .rustfmt.toml aren't
-    # available on this channel - harmless noise on every run, so it's silenced here.
-    cargo fmt 2>/dev/null
+    cargo fmt
 
 [group('fix')]
 fixn:

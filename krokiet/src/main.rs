@@ -64,6 +64,7 @@ mod connect_build_info;
 mod connect_clean_cache;
 mod connect_compare;
 mod connect_directories_changes;
+mod connect_folder_mirror;
 mod connect_open;
 mod connect_progress_receiver;
 mod connect_rfd;
@@ -81,6 +82,7 @@ mod create_calculate_task_size;
 mod disk_usage;
 mod file_actions;
 mod file_protection;
+mod folder_mirror;
 mod gpu_info;
 mod help;
 mod localizer_krokiet;
@@ -95,6 +97,8 @@ mod simpler_model;
 #[cfg(test)]
 mod test_common;
 mod tools_visibility;
+#[cfg(unix)]
+mod video_tool_path;
 
 // Slint's generated code triggers many clippy lints (unwrap_used, indexing_slicing, ...)
 // that we enforce ourselves but cannot influence in third-party generated code.
@@ -120,6 +124,10 @@ fn main() {
     }
 
     setup_logger(false, "krokiet", filtering_messages);
+    #[cfg(unix)]
+    if let Err(error) = video_tool_path::relaunch_if_needed() {
+        log::warn!("Could not configure the video tool search path: {error}");
+    }
     print_version_mode("Krokiet");
     print_infos_and_warnings(config_cache_path_set_result.infos, config_cache_path_set_result.warnings);
     print_krokiet_features();
@@ -186,6 +194,7 @@ fn main() {
     connect_trash_button(&app, progress_sender.clone(), stop_flag.clone());
     connect_scan_button(&app, progress_sender.clone(), stop_flag.clone(), Arc::clone(&shared_models), audio_player);
     connect_disk_usage(&app, Arc::clone(&shared_models));
+    connect_folder_mirror::connect_folder_mirror(&app, Arc::clone(&shared_models));
     connect_stop_button(&app, stop_flag.clone());
     connect_open_items(&app);
     file_protection::connect::connect_file_protection(&app);

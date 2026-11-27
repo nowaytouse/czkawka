@@ -3,10 +3,10 @@
 buildscript {
     dependencies {
         // AGP's bundled KGP 2.2.10 uses APIs deprecated by Gradle 9.8.
-        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.5.0-Beta2")
+        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.5.0-RC")
     }
 }
 
 plugins {
-    id("com.android.application") version "9.6.0-alpha03" apply false
+    id("com.android.application") version "9.6.0-alpha04" apply false
 }

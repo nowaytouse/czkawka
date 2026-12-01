@@ -89,7 +89,7 @@ imgalifier-avif = { version = "0.1.0", features = ["image"] }
 
 # EXIF data cleaning
 # Use the upstream quick-xml security fix until it is available in a release.
-little_exif = { git = "https://github.com/TechnikTobi/little_exif.git", rev = "d3dd078ec333b119d7daa74a0805ca97fe38a09d", version = "0.6.23" }
+little_exif.workspace = true
 
 dunce = "1.0.5"
 

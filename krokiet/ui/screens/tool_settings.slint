@@ -267,6 +267,17 @@ export component ToolSettings inherits ScrollView {
             padding: 10px;
 
             CheckBoxWrapper {
+                text: Translations.folder_mirror_hash_matching_text;
+                checked <=> Settings.organize_content_matching;
+                height: 25px;
+            }
+            CheckBoxWrapper {
+                text: Translations.organize_grouped_trash_text;
+                checked <=> Settings.organize_grouped_trash;
+                height: 25px;
+            }
+
+            CheckBoxWrapper {
                 text: Translations.settings_duplicate_image_preview_text;
                 checked <=> Settings.duplicate_image_preview;
                 height: 25px;

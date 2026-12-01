@@ -144,6 +144,8 @@ fn translate_items(app: &MainWindow) {
     translation.set_path_text(flk!("path").into());
     translation.set_tool_duplicate_files_text(flk!("tool_duplicate_files").into());
     translation.set_tool_exact_filenames_text(flk!("tool_exact_filenames").into());
+    translation.set_organize_scan_names_text(flk!("organize_scan_names").into());
+    translation.set_organize_grouped_trash_text(flk!("organize_grouped_trash").into());
     translation.set_folder_mirror_title_text(flk!("folder_mirror_title").into());
     translation.set_folder_mirror_hint_text(flk!("folder_mirror_hint").into());
     translation.set_folder_mirror_target_text(flk!("folder_mirror_target").into());
@@ -497,6 +499,7 @@ fn translate_items(app: &MainWindow) {
     translation.set_popup_custom_save_restore_text(flk!("popup_custom_save_restore_text").into());
 
     translation.set_compare_button_text(flk!("compare_button_text").into());
+    translation.set_best_version_button_text(flk!("best_version_button_text").into());
     translation.set_compare_back_text(flk!("compare_back_text").into());
     translation.set_compare_prev_group_text(flk!("compare_prev_group_text").into());
     translation.set_compare_next_group_text(flk!("compare_next_group_text").into());

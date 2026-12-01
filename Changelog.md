@@ -117,6 +117,13 @@ The upstream source code remained available for manual builds at this release. T
 
 ## Fork Modifications (nowaytouse/czkawka)
 
+### Organize Files and image comparison - 2026-12-01
+
+- Combined same-name search and Folder Mirror under Organize Files. Keep B read-only, review the plan in the main table, and send surplus paths from A to Trash in a single recoverable folder. Presets remember content matching and grouped Trash; the same-volume archive remains available.
+- Added exact-content matching across names and read-only similar image/video suggestions to the mirror preview.
+- Added a local best-version assessment in Similar Images with pixel counts, file sizes, modification times and available EXIF original dates.
+- Derived the macOS app and window icon from the About artwork and bounded the logo size on the About page.
+
 ### Dependency maintenance and build paths - 2026-12-01
 
 - Refreshed Slint to 1.19.1, ZIP to 9.9, sevenz-rust2 to 0.27, file-rotate to 0.9 and the Windows bindings to 0.101, alongside compatible lockfile and maintenance-tool updates. Retained the existing cache-format and Fontique exceptions.

@@ -17,6 +17,7 @@ crossbeam-channel = "0.5"
 rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
 home = "0.5"
 log = "0.4.35"
+little_exif.workspace = true
 serde = "1.0"
 serde_json = "1.0"
 humansize = "2.1"

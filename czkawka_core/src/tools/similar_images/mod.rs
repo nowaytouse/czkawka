@@ -3,10 +3,49 @@ pub mod traits;
 
 pub use core::return_similarity_from_similarity_preset;
 
+/// Compute the same 8x8 perceptual hash used by Similar Images from an open file.
+pub fn perceptual_hash(reader: impl std::io::Read + std::io::Seek) -> Result<Vec<u8>, String> {
+    let image = image::ImageReader::new(std::io::BufReader::new(reader))
+        .with_guessed_format()
+        .map_err(|error| error.to_string())?
+        .decode()
+        .map_err(|error| error.to_string())?;
+    let hasher = image_hasher::HasherConfig::new().hash_size(8, 8).to_hasher();
+    let hash = hasher.hash_image(&image).as_bytes().to_vec();
+    if hash.is_empty() || hash.iter().all(|byte| *byte == 0) || hash.iter().all(|byte| *byte == 255) {
+        return Err("Image hash does not contain enough detail".to_string());
+    }
+    Ok(hash)
+}
+
+/// Return cross-set image hash candidates at the Similar Images high threshold.
+pub fn perceptual_candidates(sources: &[(usize, Vec<u8>)], destinations: &[(usize, Vec<u8>)]) -> (BTreeMap<usize, usize>, BTreeSet<usize>) {
+    let mut tree = BKTree::new(Hamming);
+    for (_, hash) in sources.iter().filter(|(_, hash)| hash.len() == 8) {
+        tree.add(hash.clone());
+    }
+    let mut nearest: BTreeMap<&[u8], (u32, usize)> = BTreeMap::new();
+    let mut matched_destinations = BTreeSet::new();
+    let tolerance = return_similarity_from_similarity_preset(SimilarityPreset::High, 8u16);
+    for (destination, hash) in destinations.iter().filter(|(_, hash)| hash.len() == 8) {
+        for (distance, found) in tree.find(hash, tolerance) {
+            matched_destinations.insert(*destination);
+            let candidate = (distance, *destination);
+            let entry = nearest.entry(found).or_insert(candidate);
+            *entry = (*entry).min(candidate);
+        }
+    }
+    let pairs = sources
+        .iter()
+        .filter_map(|(source, hash)| nearest.get(hash.as_slice()).map(|(_, destination)| (*source, *destination)))
+        .collect();
+    (pairs, matched_destinations)
+}
+
 #[cfg(test)]
 mod tests;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 

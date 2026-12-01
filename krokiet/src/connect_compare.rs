@@ -8,13 +8,16 @@ use std::thread;
 use czkawka_core::common::image::{ImgResizeOptions, get_dynamic_image_from_path, resize_image_exact};
 use czkawka_core::re_exported::FirFilterType;
 use image::GenericImageView;
+use little_exif::exif_tag::ExifTag;
+use little_exif::ifd::ExifTagGroup;
+use little_exif::metadata::Metadata;
 use log::error;
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
-use crate::common::StrDataSimilarImages;
+use crate::common::{IntDataSimilarImages, StrDataSimilarImages};
 use crate::connect_row_selection::checker::change_number_of_enabled_items;
 use crate::shared_models::SharedModels;
-use crate::{ActiveTab, Callabler, CompareImageData, GuiState, MainWindow, SingleMainListModel};
+use crate::{ActiveTab, Callabler, CompareImageData, GuiState, MainWindow, SingleMainListModel, flk};
 
 thread_local! {
     static CANCEL_TOKEN: RefCell<Arc<AtomicBool>> =
@@ -81,6 +84,14 @@ struct RawCompareItem {
 
 pub(crate) fn connect_compare(app: &MainWindow, _shared_models: Arc<std::sync::Mutex<SharedModels>>) {
     connect_compare_open(app);
+    let weak = app.as_weak();
+    app.global::<Callabler>().on_compare_assess(move || {
+        let app = weak.upgrade().expect("Failed to upgrade app");
+        let header = app.global::<GuiState>().get_compare_current_group_header_flat_idx();
+        if usize::try_from(header).is_ok_and(|index| index < app.get_similar_images_model().row_count()) {
+            open_group(&app, header as usize);
+        }
+    });
     connect_compare_set_left(app);
     connect_compare_set_right(app);
     connect_compare_toggle_checkbox(app);
@@ -286,6 +297,10 @@ fn open_group(app: &MainWindow, header_idx: usize) {
         return;
     }
 
+    let assess = gui_state.get_compare_assessment_visible();
+    gui_state.set_compare_assessment("".into());
+    let (candidate, mut evidence) = if assess { assessment_evidence(&model, &data_indices) } else { (None, Vec::new()) };
+
     let total = data_indices.len() as i32;
 
     let rows: Vec<(usize, Vec<String>)> = data_indices
@@ -315,9 +330,9 @@ fn open_group(app: &MainWindow, header_idx: usize) {
 
     let cancel = new_cancel_token();
     let weak = app.as_weak();
-
     thread::spawn(move || {
         let mut raw_items: Vec<RawCompareItem> = Vec::with_capacity(rows.len());
+        let mut embedded_dates = Vec::with_capacity(rows.len());
 
         for (i, (flat_idx, strs)) in rows.iter().enumerate() {
             if cancel.load(Ordering::Relaxed) {
@@ -342,6 +357,9 @@ fn open_group(app: &MainWindow, header_idx: usize) {
                 .cloned()
                 .expect("SimilarImages row must contain a Name column");
             let full_path = format!("{dir}/{name}");
+            if assess {
+                embedded_dates.push(read_embedded_dates(Path::new(&full_path)));
+            }
             let thumbnail = load_raw_thumbnail(&full_path);
 
             raw_items.push(RawCompareItem {
@@ -377,8 +395,9 @@ fn open_group(app: &MainWindow, header_idx: usize) {
                 .expect("Failed to upgrade app :(");
         }
 
-        let left_idx_slint = 0i32;
-        let right_idx_slint = (raw_items.len() as i32 - 1).min(1);
+        let candidate = candidate.filter(|_| raw_items.iter().all(|item| item.thumbnail.width > 0));
+        let left_idx_slint = candidate.unwrap_or(0) as i32;
+        let right_idx_slint = i32::from(left_idx_slint == 0 && raw_items.len() > 1);
 
         if cancel.load(Ordering::Relaxed) {
             weak.upgrade_in_event_loop(move |app| {
@@ -394,7 +413,7 @@ fn open_group(app: &MainWindow, header_idx: usize) {
         let left_path = raw_items
             .get(left_idx_slint as usize)
             .map(|r| r.path.clone())
-            .expect("left_idx_slint is 0 and raw_items is guaranteed to have at least 1 item");
+            .expect("The initial left image index must belong to the current group");
         let right_path = raw_items
             .get(right_idx_slint as usize)
             .map(|r| r.path.clone())
@@ -405,6 +424,45 @@ fn open_group(app: &MainWindow, header_idx: usize) {
 
         weak.upgrade_in_event_loop(move |app| {
             let gui_state = app.global::<GuiState>();
+
+            if assess {
+                let date_status = embedded_date_status(&embedded_dates);
+                for (line, dates) in evidence.iter_mut().zip(&embedded_dates) {
+                    let value = match dates {
+                        Ok(values) if values.is_empty() => flk!("best_version_unknown"),
+                        Ok(values) => values.join(", "),
+                        Err(()) => flk!("best_version_unreadable"),
+                    };
+                    line.push_str(&format!(" | {}: {}", flk!("best_version_embedded"), value));
+                }
+                let heading = match candidate {
+                    Some(index) => format!("{}\n{}", flk!("best_version_candidate"), evidence[index]),
+                    None => flk!("best_version_ambiguous"),
+                };
+                let mut date_summary = match date_status {
+                    DateStatus::Missing => flk!("best_version_dates_missing"),
+                    DateStatus::Different => flk!("best_version_dates_different"),
+                    DateStatus::DifferentAndMissing => format!("{} {}", flk!("best_version_dates_different"), flk!("best_version_dates_missing")),
+                    DateStatus::Agree => flk!("best_version_dates_agree"),
+                };
+                if matches!(date_status, DateStatus::Agree | DateStatus::Missing)
+                    && let Some(date) = embedded_dates.iter().flatten().flatten().next()
+                {
+                    let copies = embedded_dates.iter().flatten().filter(|dates| !dates.is_empty()).count();
+                    date_summary = format!("{} {date_summary}", flk!("best_version_date_candidate", date = date.as_str(), copies = copies));
+                }
+                gui_state.set_compare_assessment(
+                    format!(
+                        "{}\n{}\n{}\n\n{}\n{}",
+                        heading,
+                        flk!("best_version_limits"),
+                        date_summary,
+                        flk!("best_version_evidence"),
+                        evidence.join("\n")
+                    )
+                    .into(),
+                );
+            }
 
             let main_model = app.get_similar_images_model();
             let compare_data: Vec<CompareImageData> = raw_items
@@ -447,6 +505,139 @@ fn open_group(app: &MainWindow, header_idx: usize) {
     });
 }
 
+fn assessment_evidence(model: &ModelRc<SingleMainListModel>, data_indices: &[usize]) -> (Option<usize>, Vec<String>) {
+    let mut dimensions = Vec::with_capacity(data_indices.len());
+    let mut evidence = Vec::with_capacity(data_indices.len());
+    for &idx in data_indices {
+        let row = model.row_data(idx).expect("group index must be valid");
+        let get_int = |column: IntDataSimilarImages| row.val_int.row_data(column as usize).unwrap_or(0);
+        let get_str = |column: StrDataSimilarImages| row.val_str.row_data(column as usize).unwrap_or_default().to_string();
+        let width = get_int(IntDataSimilarImages::Width);
+        let height = get_int(IntDataSimilarImages::Height);
+        dimensions.push((width, height));
+        let formatted_date = get_str(StrDataSimilarImages::ModificationDate);
+        let unknown_date = flk!("best_version_unknown");
+        let date = modification_date_evidence(
+            get_int(IntDataSimilarImages::ModificationDatePart1),
+            get_int(IntDataSimilarImages::ModificationDatePart2),
+            &formatted_date,
+            &unknown_date,
+        );
+        evidence.push(format!(
+            "{}/{} | {} | {} | {}: {}",
+            get_str(StrDataSimilarImages::Path),
+            get_str(StrDataSimilarImages::Name),
+            get_str(StrDataSimilarImages::Resolution),
+            get_str(StrDataSimilarImages::Size),
+            flk!("best_version_modified"),
+            date
+        ));
+    }
+    (candidate_index(&dimensions), evidence)
+}
+
+fn read_embedded_dates(path: &Path) -> Result<Vec<String>, ()> {
+    std::panic::catch_unwind(|| {
+        let metadata = Metadata::new_from_path(path).map_err(|_| ())?;
+        Ok(metadata
+            .get_tag_by_hex(0x9003, Some(ExifTagGroup::EXIF))
+            .filter_map(|tag| match tag {
+                ExifTag::DateTimeOriginal(value) if chrono::NaiveDateTime::parse_from_str(value.trim(), "%Y:%m:%d %H:%M:%S").is_ok() => Some(value.trim().to_string()),
+                _ => None,
+            })
+            .collect())
+    })
+    .unwrap_or(Err(()))
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum DateStatus {
+    Missing,
+    Different,
+    DifferentAndMissing,
+    Agree,
+}
+
+fn embedded_date_status(dates: &[Result<Vec<String>, ()>]) -> DateStatus {
+    let values: Vec<&str> = dates.iter().filter_map(|result| result.as_ref().ok()).flatten().map(String::as_str).collect();
+    let different = values.windows(2).any(|pair| pair[0] != pair[1]);
+    let missing = dates.is_empty()
+        || dates.iter().any(|result| match result {
+            Ok(values) => values.is_empty(),
+            Err(()) => true,
+        });
+    match (different, missing) {
+        (true, true) => DateStatus::DifferentAndMissing,
+        (true, false) => DateStatus::Different,
+        (false, true) => DateStatus::Missing,
+        (false, false) => DateStatus::Agree,
+    }
+}
+
+fn modification_date_evidence<'a>(first: i32, second: i32, formatted: &'a str, unknown: &'a str) -> &'a str {
+    if (first == 0 && second == 0) || formatted.is_empty() { unknown } else { formatted }
+}
+
+fn candidate_index(dimensions: &[(i32, i32)]) -> Option<usize> {
+    if dimensions.len() < 2 || dimensions.iter().any(|&(w, h)| w <= 0 || h <= 0) {
+        return None;
+    }
+    let mut ranked = dimensions.iter().enumerate().map(|(i, &(w, h))| (i, i64::from(w) * i64::from(h)));
+    let (mut best_index, mut best) = ranked.next()?;
+    let mut tied = false;
+    for (index, pixels) in ranked {
+        if pixels > best {
+            (best_index, best, tied) = (index, pixels, false);
+        } else if pixels == best {
+            tied = true;
+        }
+    }
+    (!tied).then_some(best_index)
+}
+
+#[cfg(test)]
+mod best_version_tests {
+    use super::{DateStatus, candidate_index, embedded_date_status, modification_date_evidence, read_embedded_dates};
+
+    #[test]
+    fn candidate_requires_a_unique_known_largest_resolution() {
+        assert_eq!(candidate_index(&[(100, 100), (200, 200)]), Some(1));
+        assert_eq!(candidate_index(&[(200, 100), (100, 200)]), None);
+        assert_eq!(candidate_index(&[(100, 100), (0, 0)]), None);
+        assert_eq!(candidate_index(&[]), None);
+    }
+
+    #[test]
+    fn missing_modification_date_is_unknown() {
+        assert_eq!(modification_date_evidence(0, 0, "1970-01-01", "unknown"), "unknown");
+        assert_eq!(modification_date_evidence(1, 0, "", "unknown"), "unknown");
+        assert_eq!(modification_date_evidence(1, 0, "2025-01-01", "unknown"), "2025-01-01");
+    }
+
+    #[test]
+    fn embedded_date_evidence_reports_missing_and_different_values() {
+        assert_eq!(embedded_date_status(&[Ok(vec![]), Ok(vec!["2020".into()])]), DateStatus::Missing);
+        assert_eq!(embedded_date_status(&[Ok(vec!["2020".into()]), Ok(vec!["2021".into()])]), DateStatus::Different);
+        assert_eq!(embedded_date_status(&[Ok(vec!["2020".into()]), Ok(vec!["2020".into()])]), DateStatus::Agree);
+        assert_eq!(embedded_date_status(&[Err(())]), DateStatus::Missing);
+        assert_eq!(
+            embedded_date_status(&[Ok(vec!["2020".into()]), Ok(vec!["2021".into()]), Err(())]),
+            DateStatus::DifferentAndMissing
+        );
+    }
+
+    #[test]
+    fn reads_date_from_synthetic_png() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("image.png");
+        image::RgbaImage::new(1, 1).save(&path).unwrap();
+        let mut metadata = little_exif::metadata::Metadata::new();
+        metadata.set_tag(little_exif::exif_tag::ExifTag::DateTimeOriginal("2020:01:02 03:04:05".into()));
+        metadata.write_to_file(&path).unwrap();
+        assert_eq!(read_embedded_dates(&path), Ok(vec!["2020:01:02 03:04:05".into()]));
+    }
+}
+
 fn update_compare_checked(gui_state: &GuiState, compare_idx: usize, new_checked: bool) {
     let images_model = gui_state.get_compare_images();
     let vec_model = images_model
@@ -480,7 +671,7 @@ fn collect_group_data_indices(model: &ModelRc<SingleMainListModel>, header_idx: 
 }
 
 fn find_group_header_for_current_selection(model: &ModelRc<SingleMainListModel>) -> usize {
-    if let Some(sel_idx) = model.iter().enumerate().find(|(_, r)| r.focused_row && !r.header_row).map(|(i, _)| i) {
+    if let Some(sel_idx) = model.iter().enumerate().find(|(_, r)| r.focused_row).map(|(i, _)| i) {
         for i in (0..=sel_idx).rev() {
             if model.row_data(i).expect("i is within sel_idx bounds which is within row_count").header_row {
                 return i;

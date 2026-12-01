@@ -21,7 +21,9 @@ EXEC_NAME="krokiet"
 BUNDLE_ID="pl.Qarmin.Krokiet"
 
 REPO_ROOT=$(cd "$(dirname "$0")/.." && pwd)
-ICON_PNG="$REPO_ROOT/krokiet/icons/krokiet_logo_flag.png"
+# Regenerate from the About artwork with rsvg-convert and ImageMagick:
+# rsvg-convert -h 944 krokiet/icons/krokiet_logo_flag_name_vertical.svg | magick png:- -gravity center -background none -extent 1024x1024 -strip -define png:exclude-chunk=date,time PNG32:krokiet/icons/krokiet_app_icon.png
+ICON_PNG="$REPO_ROOT/krokiet/icons/krokiet_app_icon.png"
 VERSION=$(sed -n 's/^version = "\([^"]*\)"/\1/p' "$REPO_ROOT/krokiet/Cargo.toml" | head -n 1)
 if [ -z "$VERSION" ]; then
     echo "failed to read version from krokiet/Cargo.toml" >&2

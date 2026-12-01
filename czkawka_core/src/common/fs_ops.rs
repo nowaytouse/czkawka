@@ -72,7 +72,7 @@ pub fn trash_delete<P: AsRef<Path>>(path: P) -> Result<(), String> {
     #[cfg(all(feature = "xdg_portal_trash", target_os = "linux"))]
     {
         use std::os::fd::AsFd;
-        let file = std::fs::OpenOptions::new().write(true).read(true).open(path).map_err(|err| err.to_string())?;
+        let file = fs::File::open(path).map_err(|err| err.to_string())?;
 
         async_io::block_on(async move { ashpd::desktop::trash::trash_file(&file.as_fd()).await.map_err(|e| e.to_string()) })?;
 
@@ -84,6 +84,20 @@ pub fn trash_delete<P: AsRef<Path>>(path: P) -> Result<(), String> {
         let _path = path;
         Err("trash is not supported on this platform".to_string())
     }
+}
+
+/// Move a completed recovery batch with the native Trash API. The macOS path does not require Finder automation.
+pub fn trash_recovery_batch(path: &Path) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        use trash::macos::{DeleteMethod, TrashContextExtMacos};
+
+        let mut context = trash::TrashContext::default();
+        context.set_delete_method(DeleteMethod::NsFileManager);
+        context.delete(path).map_err(|error| error.to_string())
+    }
+    #[cfg(not(target_os = "macos"))]
+    trash_delete(path)
 }
 
 /// Remove the folder if it only contains empty folders/is empty. If `remove_to_trash` is set, the folder

@@ -10,3 +10,9 @@ buildscript {
 plugins {
     id("com.android.application") version "9.6.0-alpha04" apply false
 }
+
+// Keep reproducible Android outputs alongside the workspace's Cargo outputs.
+allprojects {
+    val module = if (path == ":") "_root" else path.removePrefix(":").replace(':', '/')
+    layout.buildDirectory.set(rootProject.layout.projectDirectory.dir("../../target/android/$module"))
+}

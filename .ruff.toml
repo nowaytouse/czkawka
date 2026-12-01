@@ -1,0 +1,2 @@
+extend = "misc/pyproject.toml"
+cache-dir = "target/python/ruff"

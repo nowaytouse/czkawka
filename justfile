@@ -350,7 +350,7 @@ fix:
     uv sync
 
     uv run ruff format --line-length 120 --no-cache
-    uv run mypy misc --strict
+    uv run mypy misc --strict --cache-dir target/python/mypy
     uv run --project misc python -m unittest discover -s misc/ai_translate -p 'test_*.py'
 
     bash misc/run_checks.sh
@@ -555,7 +555,7 @@ android_asan smoke="":
     # 3. Debuggable APK -> install -> launch -> auto-capture logcat.
     cd "$ROOT/cedinia/android"
     gradle assembleDebug
-    {{adb}} install -r app/build/outputs/apk/debug/app-debug.apk
+    {{adb}} install -r "$ROOT/target/android/app/outputs/apk/debug/app-debug.apk"
     {{adb}} logcat -c || true
     {{adb}} shell am start -n {{apk_package}}/{{apk_activity}}
     echo "ASan build launched - streaming logcat (Ctrl-C to stop)."
@@ -599,17 +599,17 @@ android_build_aab:
 
     rm -rf "$ROOT/cedinia/android/app/src/main/jniLibs"
     rm -rf "$ROOT/cedinia/android/app/src/main/resources/lib"
-    rm -f "$ROOT/cedinia.aab"
+    rm -f "$ROOT/target/android/cedinia.aab"
     rm -rf "$ROOT/cedinia/android/.gradle"
-    rm -rf "$ROOT/cedinia/android/app/build"
-    rm -rf "$ROOT/cedinia/android/build"
+    rm -rf "$ROOT/target/android/app"
+    rm -rf "$ROOT/target/android/_root"
 
     cargo apk build -p cedinia --lib --release
     mkdir -p "$ROOT/cedinia/android/app/src/main/jniLibs/arm64-v8a"
     cp "$ROOT/target/aarch64-linux-android/release/libcedinia.so" "$ROOT/cedinia/android/app/src/main/jniLibs/arm64-v8a/"
     cd "$ROOT/cedinia/android" && gradle bundleRelease
-    cp "$ROOT/cedinia/android/app/build/outputs/bundle/release/app-release.aab" "$ROOT/cedinia.aab"
-    echo "AAB built: $ROOT/cedinia.aab"
+    cp "$ROOT/target/android/app/outputs/bundle/release/app-release.aab" "$ROOT/target/android/cedinia.aab"
+    echo "AAB built: $ROOT/target/android/cedinia.aab"
 
 ##################### BENCHMARKS #####################
 

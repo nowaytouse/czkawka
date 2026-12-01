@@ -117,6 +117,11 @@ The upstream source code remained available for manual builds at this release. T
 
 ## Fork Modifications (nowaytouse/czkawka)
 
+### Dependency maintenance and build paths - 2026-12-01
+
+- Refreshed Slint to 1.19.1, ZIP to 9.9, sevenz-rust2 to 0.27, file-rotate to 0.9 and the Windows bindings to 0.101, alongside compatible lockfile and maintenance-tool updates. Retained the existing cache-format and Fontique exceptions.
+- Unified Cargo output under the repository root `target` and updated the regression and image-benchmark commands to consume their binaries there.
+
 ### Folder Mirror results and video discovery - 2026-11-21
 
 - Moved Folder Mirror preview to Krokiet's main results table, with its usual scroll, column sizing, sorting, row focus and theme. Select a row to read and copy the full paths. Apply the reviewed plan from the main toolbar.

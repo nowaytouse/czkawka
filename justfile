@@ -34,7 +34,7 @@ itests:
     cd ci_tester && cargo build --release && cd ..
     cargo build --release --bin czkawka_cli
 
-    RUST_BACKTRACE=1 ci_tester/target/release/ci_tester target/release/czkawka_cli
+    RUST_BACKTRACE=1 target/release/ci_tester target/release/czkawka_cli
 
 ## run
 
@@ -367,7 +367,7 @@ fixn:
 
 [group('benchmark')]
 test_resize arg:
-    cd misc/test_image_perf; cargo build --release; sudo ./target/release/test_image_perf "{{arg}}"
+    cargo build --manifest-path misc/test_image_perf/Cargo.toml --release; sudo ./target/release/test_image_perf "{{arg}}"
 
 # Run all normal (non-ignored) tests across the workspace
 [group('test')]

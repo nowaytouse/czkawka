@@ -122,6 +122,19 @@ export component ActionButtons inherits HorizontalLayout {
         max-width: 6px;
     }
 
+    if lists_enabled && GuiState.active_tab == ActiveTab.SimilarImages && results_available: Button {
+        height: parent.height;
+        enabled: base_buttons_may_be_available;
+        text: Settings.show_only_icons ? "" : Translations.best_version_button_text;
+        icon: @image-url("../../icons/krokiet_info.svg");
+        colorize-icon: true;
+        if Settings.show_only_icons: Tooltip { text: @markdown("\{Translations.best_version_button_text}"); }
+        clicked => {
+            GuiState.compare_assessment_visible = true;
+            Callabler.compare_open();
+        }
+    }
+
     if active_tab == ActiveTab.ExactFilenames: mirror_button := Button {
         height: parent.height;
         enabled: !scanning && !processing && !FolderMirrorState.busy;
@@ -298,19 +311,6 @@ export component ActionButtons inherits HorizontalLayout {
         colorize-icon: true;
         clicked => {
             GuiState.compare_assessment_visible = false;
-            Callabler.compare_open();
-        }
-    }
-
-    if lists_enabled && GuiState.active_tab == ActiveTab.SimilarImages && results_available: Button {
-        height: parent.height;
-        enabled: base_buttons_may_be_available;
-        text: Settings.show_only_icons ? "" : Translations.best_version_button_text;
-        icon: @image-url("../../icons/krokiet_info.svg");
-        colorize-icon: true;
-        if Settings.show_only_icons: Tooltip { text: @markdown("\{Translations.best_version_button_text}"); }
-        clicked => {
-            GuiState.compare_assessment_visible = true;
             Callabler.compare_open();
         }
     }

@@ -122,7 +122,7 @@ The upstream source code remained available for manual builds at this release. T
 - Combined same-name search and Folder Mirror under Organize Files. Keep B read-only, review the plan in the main table, and send surplus paths from A to Trash in a single recoverable folder. Presets remember content matching and grouped Trash; the same-volume archive remains available.
 - Added exact-content matching across names and read-only similar image/video suggestions to the mirror preview.
 - Added a local best-version assessment in Similar Images with pixel counts, file sizes, modification times and available EXIF original dates.
-- Derived the macOS app and window icon from the About artwork and bounded the logo size on the About page.
+- Derived the macOS app and window icon from the About artwork and sized it for both About and Help. Help opens directly to the active organizer, and the image assessment is next to Scan.
 
 ### Dependency maintenance and build paths - 2026-12-01
 

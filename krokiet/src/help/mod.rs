@@ -23,6 +23,7 @@ pub(crate) fn set_help_content(app: &MainWindow) {
         general::selection(),
         general::settings(),
         tools_files::duplicate_files(),
+        tools_files::organize_files(),
         tools_files::empty_folders(),
         tools_files::big_files(),
         tools_files::empty_files(),

@@ -150,6 +150,13 @@ export component PopupHelp inherits Rectangle {
                             padding: 8px;
                             spacing: 0px;
                             alignment: start;
+                            Image {
+                                height: 76px;
+                                source: @image-url("../../icons/krokiet_app_icon.png");
+                                image-fit: contain;
+                                accessible-role: image;
+                                accessible-label: "Krokiet";
+                            }
                             for section[idx] in HelpState.sections: VerticalLayout {
                                 spacing: 0px;
                                 if section.is_tool && (idx == 0 || !HelpState.sections[idx - 1].is_tool): HelpGroupHeader {

@@ -74,6 +74,10 @@ pub struct SettingsCustom {
     #[serde(default = "ttrue")]
     pub duplicate_image_preview: bool,
     #[serde(default = "ttrue")]
+    pub organize_content_matching: bool,
+    #[serde(default = "ttrue")]
+    pub organize_grouped_trash: bool,
+    #[serde(default = "ttrue")]
     pub duplicate_use_prehash: bool,
     #[serde(default = "minimal_hash_cache_size")]
     pub duplicate_minimal_hash_cache_size: i32,
@@ -645,5 +649,21 @@ impl Default for SavedCustomSelectTabState {
             leave_one_in_group: true,
             columns: Vec::new(),
         }
+    }
+}
+
+#[cfg(test)]
+mod organizer_tests {
+    use super::SettingsCustom;
+
+    #[test]
+    fn legacy_presets_get_defaults_and_new_choices_round_trip() {
+        let mut settings: SettingsCustom = serde_json::from_str("{}").unwrap();
+        assert!(settings.organize_content_matching && settings.organize_grouped_trash);
+        settings.organize_content_matching = false;
+        settings.organize_grouped_trash = false;
+        let saved = serde_json::to_string(&settings).unwrap();
+        let restored: SettingsCustom = serde_json::from_str(&saved).unwrap();
+        assert!(!restored.organize_content_matching && !restored.organize_grouped_trash);
     }
 }

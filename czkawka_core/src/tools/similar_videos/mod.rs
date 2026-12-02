@@ -1,6 +1,24 @@
 pub mod core;
 pub mod traits;
 
+pub use similario_core::VideoSignature;
+
+/// Read the same visual signature used by Similar Videos.
+pub fn visual_signature(path: &std::path::Path) -> Result<VideoSignature, String> {
+    use std::sync::Arc;
+    use std::sync::atomic::AtomicBool;
+    let stop = Arc::new(AtomicBool::new(false));
+    VideoSignature::from_path(path, &similario_core::SignatureConfig::default(), &stop).map_err(|error| error.to_string())
+}
+
+/// Group video signatures using the Similar Videos visual comparison.
+pub fn visual_similarity_groups(signatures: &[VideoSignature]) -> Vec<Vec<std::path::PathBuf>> {
+    similario_core::compare::find_similar(signatures, &similario_core::compare::CompareConfig::default())
+        .into_iter()
+        .map(|group| group.files)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests;
 
@@ -11,7 +29,6 @@ use std::time::Duration;
 
 use rusty_chromaprint::Configuration;
 use serde::{Deserialize, Serialize};
-use similario_core::VideoSignature;
 
 use crate::common::model::FileEntry;
 use crate::common::tool_data::CommonToolData;

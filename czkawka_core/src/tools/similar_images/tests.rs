@@ -326,3 +326,13 @@ fn test_similar_images_avif_striped_pattern_are_all_similar_under_gradient_hash(
     assert_eq!(info.number_of_groups, 1, "All striped AVIFs should be one group under gradient hash");
     assert_eq!(info.number_of_duplicates, 2);
 }
+
+#[test]
+fn organizer_reports_nearest_hash_and_keeps_all_matching_destinations() {
+    let exact = vec![0x55; 8];
+    let mut near = exact.clone();
+    near[0] ^= 1;
+    let (candidates, matched) = super::perceptual_candidates(&[(9, exact.clone())], &[(0, near), (1, exact)]);
+    assert_eq!(candidates.get(&9), Some(&1));
+    assert_eq!(matched.into_iter().collect::<Vec<_>>(), [0, 1]);
+}

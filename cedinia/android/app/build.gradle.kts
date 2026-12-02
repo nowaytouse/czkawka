@@ -4,7 +4,7 @@
 //   1. cargo apk build (or cargo ndk) compiles libcedinia.so and embeds the
 //      Java DEX via include_bytes! – no Java compilation is needed here.
 //   2. The .so is copied to src/main/jniLibs/arm64-v8a/ before running Gradle.
-//   3. `gradle bundleRelease` produces app/build/outputs/bundle/release/app-release.aab
+//   3. `gradle bundleRelease` produces ../../target/android/app/outputs/bundle/release/app-release.aab
 //
 // Signing:
 //   The keystore password is read from env vars KEYSTORE_PASSWORD / KEY_PASSWORD,

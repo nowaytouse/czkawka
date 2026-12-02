@@ -50,6 +50,23 @@ pub(super) fn duplicate_files() -> HelpSection {
     )
 }
 
+pub(super) fn organize_files() -> HelpSection {
+    tool_section(
+        flk!("tool_exact_filenames"),
+        ActiveTab::ExactFilenames,
+        vec![tab(
+            flk!("help_tab_overview"),
+            vec![
+                heading(flk!("organize_scan_names")),
+                paragraph(flk!("subsettings_duplicates_exact_name_hint")),
+                paragraph(flk!("subsettings_duplicates_exact_name_warning")),
+                heading(flk!("folder_mirror_title")),
+                paragraph(flk!("folder_mirror_hint")),
+            ],
+        )],
+    )
+}
+
 fn empty_folders_overview() -> HelpTab {
     tab(
         flk!("help_tab_overview"),

@@ -1,4 +1,5 @@
 import { SingleMainListModel } from "common.slint";
+import { Settings } from "settings.slint";
 
 export enum MirrorFolder { Target, Reference, Archive }
 
@@ -9,7 +10,10 @@ export global FolderMirrorState {
     in-out property <string> status_text;
     in-out property <[SingleMainListModel]> preview_rows: [];
     in-out property <bool> results_open: false;
-    in-out property <bool> hash_matching: false;
+    out property <bool> hash_matching: Settings.organize_content_matching;
+    out property <bool> grouped_trash: Settings.organize_grouped_trash;
+    changed hash_matching => { self.invalidate_preview(); }
+    changed grouped_trash => { self.invalidate_preview(); }
     in-out property <bool> busy: false;
     in-out property <bool> can_apply: false;
 

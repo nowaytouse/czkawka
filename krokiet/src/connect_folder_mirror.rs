@@ -34,7 +34,7 @@ pub(crate) fn connect_folder_mirror(app: &MainWindow, shared_models: Arc<Mutex<S
     let weak = app.as_weak();
     let invalidate_plan = Arc::clone(&plan);
     app.global::<FolderMirrorState>().on_invalidate_preview(move || {
-        if let Some(app) = weak.upgrade().filter(available) {
+        if let Some(app) = weak.upgrade() {
             clear_preview(&app, &invalidate_plan);
         }
     });
@@ -126,11 +126,13 @@ fn connect_preview(app: &MainWindow, plan: Arc<Mutex<Option<Plan>>>) {
             return;
         };
         let state = app.global::<FolderMirrorState>();
-        let paths = [state.get_target_path(), state.get_reference_path(), state.get_archive_path()];
-        if paths.iter().any(|path| path.is_empty()) {
+        let target = PathBuf::from(state.get_target_path().as_str());
+        let reference = PathBuf::from(state.get_reference_path().as_str());
+        let grouped_trash = state.get_grouped_trash();
+        let archive = (!grouped_trash).then(|| PathBuf::from(state.get_archive_path().as_str()));
+        if target.as_os_str().is_empty() || reference.as_os_str().is_empty() || archive.as_ref().is_some_and(|path| path.as_os_str().is_empty()) {
             return;
         }
-        let [target, reference, archive] = paths.map(|path| PathBuf::from(path.as_str()));
         let hash_matching = state.get_hash_matching();
         clear_preview(&app, &plan);
         state.set_results_open(true);
@@ -140,7 +142,7 @@ fn connect_preview(app: &MainWindow, plan: Arc<Mutex<Option<Plan>>>) {
             &app,
             false,
             move || {
-                preview(&target, &reference, &archive, hash_matching).map(|next| {
+                preview(&target, &reference, archive.as_deref(), hash_matching).map(|next| {
                     let rows = next.preview_rows();
                     let summary = next.summary();
                     (next, rows, summary)
@@ -148,6 +150,10 @@ fn connect_preview(app: &MainWindow, plan: Arc<Mutex<Option<Plan>>>) {
             },
             move |app, result| {
                 let state = app.global::<FolderMirrorState>();
+                if state.get_grouped_trash() != grouped_trash || state.get_hash_matching() != hash_matching {
+                    clear_preview(app, &plan);
+                    return;
+                }
                 match result {
                     Ok((next, rows, summary)) => {
                         let can_apply = next.has_changes();
@@ -178,6 +184,10 @@ fn connect_apply(app: &MainWindow, plan: Arc<Mutex<Option<Plan>>>, shared_models
             return;
         };
         state.set_can_apply(false);
+        if !next.matches_options(state.get_hash_matching(), state.get_grouped_trash()) {
+            clear_preview(&app, &plan);
+            return;
+        }
         state.set_status_text(flk!("folder_mirror_applying").into());
         let reference_dirs = collect_settings(&app).included_paths_referenced;
         let shared_models = Arc::clone(&shared_models);

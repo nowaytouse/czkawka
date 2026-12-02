@@ -1,4 +1,5 @@
 mod hash;
+mod similarity;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
@@ -121,11 +122,25 @@ pub(super) struct PlannedMove {
     pub(super) destination: PathBuf,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum MediaKind {
+    Image,
+    Video,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) struct MediaSuggestion {
+    pub(super) source: PathBuf,
+    pub(super) destination: PathBuf,
+    pub(super) kind: MediaKind,
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Plan {
     pub(super) a: PathBuf,
     pub(super) b: PathBuf,
     pub(super) c: PathBuf,
+    pub(super) grouped_trash: bool,
     pub(super) a_root: EntryStamp,
     pub(super) b_root: EntryStamp,
     pub(super) c_root: EntryStamp,
@@ -142,15 +157,30 @@ pub(crate) struct Plan {
     pub(super) match_by_hash: bool,
     pub(super) source_hashes: BTreeMap<PathBuf, String>,
     pub(super) template_hashes: BTreeMap<PathBuf, String>,
+    pub(super) suggestions: Vec<MediaSuggestion>,
 }
 
+#[cfg(test)]
 pub(super) fn build_plan(a: &Path, b: &Path, c: &Path, match_by_hash: bool) -> io::Result<Plan> {
+    build_plan_for(a, b, Some(c), match_by_hash)
+}
+
+pub(super) fn build_plan_for(a: &Path, b: &Path, archive: Option<&Path>, match_by_hash: bool) -> io::Result<Plan> {
     let (a, a_root) = canonical_root(a)?;
+    if a.ancestors().any(is_recovery_directory) {
+        return Err(invalid(&a, "Choose a target outside the organizer recovery records"));
+    }
     let (b, b_root) = canonical_root(b)?;
+    let c = match archive {
+        Some(path) => path,
+        None => a.parent().ok_or_else(|| invalid(&a, "Select a folder below the filesystem root"))?,
+    };
     let (c, c_root) = canonical_root(c)?;
     validate_disjoint(&a, &a_root, &b, &b_root)?;
-    validate_disjoint(&a, &a_root, &c, &c_root)?;
-    validate_disjoint(&b, &b_root, &c, &c_root)?;
+    if archive.is_some() {
+        validate_disjoint(&a, &a_root, &c, &c_root)?;
+        validate_disjoint(&b, &b_root, &c, &c_root)?;
+    }
 
     let mut visited = BTreeSet::new();
     let a_entries = inventory(&a, &a_root, [&b_root, &c_root], &mut visited)?;
@@ -165,6 +195,7 @@ pub(super) fn build_plan(a: &Path, b: &Path, c: &Path, match_by_hash: bool) -> i
         a,
         b,
         c,
+        grouped_trash: archive.is_none(),
         a_root,
         b_root,
         c_root,
@@ -181,6 +212,7 @@ pub(super) fn build_plan(a: &Path, b: &Path, c: &Path, match_by_hash: bool) -> i
         match_by_hash,
         source_hashes: BTreeMap::new(),
         template_hashes: BTreeMap::new(),
+        suggestions: Vec::new(),
     };
     plan.classify_files()?;
     plan.classify_directories();
@@ -222,6 +254,9 @@ impl Plan {
                     self.blocked.extend(destinations);
                 }
             }
+        }
+        if self.match_by_hash {
+            self.match_renamed_files()?;
         }
         self.move_files.sort_by(|left, right| left.source.cmp(&right.source));
         self.archive_files.sort();
@@ -294,6 +329,10 @@ fn check_case_collisions<'a>(root: &Path, paths: impl Iterator<Item = &'a Path>)
     Ok(())
 }
 
+fn is_recovery_directory(path: &Path) -> bool {
+    path.file_name().and_then(|name| name.to_str()).is_some_and(|name| name.starts_with(".krokiet-recovery-"))
+}
+
 fn canonical_root(path: &Path) -> io::Result<(PathBuf, EntryStamp)> {
     if !path.is_absolute() || path.to_str().is_none() {
         return Err(invalid(path, "Choose an absolute UTF-8 folder path"));
@@ -352,6 +391,9 @@ fn inventory(root: &Path, root_stamp: &EntryStamp, other_roots: [&EntryStamp; 2]
             let path = entry.path();
             if name.to_str().is_none() {
                 return Err(invalid(&path, "Non-UTF-8 names are not supported"));
+            }
+            if is_recovery_directory(&path) {
+                return Err(invalid(&path, "This tree contains organizer recovery records. Choose a narrower folder."));
             }
             let stamp = EntryStamp::read(&path)?;
             #[cfg(any(unix, windows))]

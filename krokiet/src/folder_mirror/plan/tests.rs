@@ -94,6 +94,139 @@ fn ambiguous_sources_and_their_original_directories_are_kept() {
 }
 
 #[test]
+fn renamed_content_matches_only_when_unique_on_both_sides() {
+    let dirs = Folders::new();
+    dirs.file("a/old/one.txt", b"unique");
+    dirs.file("b/new/renamed.txt", b"unique");
+    dirs.file("a/old/duplicate-one.txt", b"duplicate");
+    dirs.file("a/old/duplicate-two.txt", b"duplicate");
+    dirs.file("b/new/duplicate.txt", b"duplicate");
+    dirs.file("a/old/unmatched.txt", b"source only");
+    dirs.file("b/new/unmatched.txt", b"template only");
+
+    let plan = build_plan(&dirs.0.join("a"), &dirs.0.join("b"), &dirs.0.join("c"), true).unwrap();
+    assert_eq!(
+        plan.move_files,
+        [
+            PlannedMove {
+                source: "old/one.txt".into(),
+                destination: "new/renamed.txt".into()
+            },
+            PlannedMove {
+                source: "old/unmatched.txt".into(),
+                destination: "new/unmatched.txt".into()
+            }
+        ]
+    );
+    assert_eq!(plan.ambiguous, [PathBuf::from("old/duplicate-one.txt"), PathBuf::from("old/duplicate-two.txt")]);
+    assert_eq!(plan.blocked, [PathBuf::from("new/duplicate.txt")]);
+    assert!(plan.archive_files.is_empty());
+}
+
+#[test]
+fn unmatched_media_with_possible_counterparts_is_held() {
+    let dirs = Folders::new();
+    dirs.file("a/old/photo.jpg", b"source");
+    dirs.file("b/new/renamed.png", b"template");
+    dirs.file("a/old/video.mp4", b"source video");
+    dirs.file("b/new/renamed.mkv", b"template video");
+    let plan = build_plan(&dirs.0.join("a"), &dirs.0.join("b"), &dirs.0.join("c"), true).unwrap();
+    assert_eq!(plan.ambiguous, [PathBuf::from("old/photo.jpg"), PathBuf::from("old/video.mp4")]);
+    assert_eq!(plan.blocked, [PathBuf::from("new/renamed.mkv"), PathBuf::from("new/renamed.png")]);
+    assert!(plan.archive_files.is_empty());
+}
+
+#[test]
+fn unsupported_image_formats_are_held() {
+    let dirs = Folders::new();
+    dirs.file("a/source.heic", b"unsupported");
+    dirs.file("b/template.gif", b"different unsupported image");
+    let plan = build_plan(&dirs.0.join("a"), &dirs.0.join("b"), &dirs.0.join("c"), true).unwrap();
+    assert_eq!(plan.ambiguous, [PathBuf::from("source.heic")]);
+    assert_eq!(plan.blocked, [PathBuf::from("template.gif")]);
+}
+
+#[test]
+fn visual_video_suggestion_from_synthetic_ffmpeg_fixture() {
+    if std::env::var_os("KROKIET_TEST_FFMPEG").is_none() {
+        return;
+    }
+    let dirs = Folders::new();
+    let source = dirs.0.join("a/source.mp4");
+    let destination = dirs.0.join("b/template.mkv");
+    let status = std::process::Command::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=64x64:rate=4",
+            "-t",
+            "60",
+            "-c:v",
+            "mpeg4",
+            "-q:v",
+            "3",
+            "-y",
+        ])
+        .arg(&source)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let status = std::process::Command::new("ffmpeg")
+        .args(["-v", "error", "-i"])
+        .arg(&source)
+        .args(["-c:v", "mpeg4", "-q:v", "8", "-y"])
+        .arg(&destination)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let plan = build_plan(&dirs.0.join("a"), &dirs.0.join("b"), &dirs.0.join("c"), true).unwrap();
+    assert!(
+        plan.suggestions
+            .iter()
+            .any(|item| item.source == Path::new("source.mp4") && item.destination == Path::new("template.mkv") && item.kind == MediaKind::Video)
+    );
+    assert!(plan.move_files.is_empty());
+    assert!(plan.archive_files.is_empty());
+}
+
+#[test]
+fn visually_similar_renamed_images_are_suggestions_only() {
+    let dirs = Folders::new();
+    let image = image::RgbImage::from_fn(64, 64, |x, y| image::Rgb([((x * y) % 256) as u8, ((x * 7 + y * 3) % 256) as u8, ((x ^ y) * 4) as u8]));
+    image.save(dirs.0.join("a/old.png")).unwrap();
+    image.save(dirs.0.join("b/new.jpg")).unwrap();
+    let plan = build_plan(&dirs.0.join("a"), &dirs.0.join("b"), &dirs.0.join("c"), true).unwrap();
+    assert_eq!(
+        plan.suggestions,
+        [MediaSuggestion {
+            source: "old.png".into(),
+            destination: "new.jpg".into(),
+            kind: MediaKind::Image
+        }]
+    );
+    assert!(plan.move_files.is_empty());
+    assert!(plan.archive_files.is_empty());
+    assert_eq!(plan.ambiguous, [PathBuf::from("old.png")]);
+    assert_eq!(plan.blocked, [PathBuf::from("new.jpg")]);
+}
+
+#[test]
+fn unrelated_decodable_images_are_not_held() {
+    let dirs = Folders::new();
+    let first = image::RgbImage::from_fn(64, 64, |x, y| image::Rgb([((x * y) % 256) as u8, 0, 0]));
+    let second = image::RgbImage::from_fn(64, 64, |x, y| image::Rgb([0, (((x ^ y) * 4) % 256) as u8, 0]));
+    first.save(dirs.0.join("a/old.png")).unwrap();
+    second.save(dirs.0.join("b/new.png")).unwrap();
+    let plan = build_plan(&dirs.0.join("a"), &dirs.0.join("b"), &dirs.0.join("c"), true).unwrap();
+    assert!(plan.suggestions.is_empty());
+    assert_eq!(plan.archive_files, [PathBuf::from("old.png")]);
+    assert_eq!(plan.missing, [PathBuf::from("new.png")]);
+}
+
+#[test]
 fn plan_detects_inventory_changes_and_refuses_overlaps_and_shape_conflicts() {
     let dirs = Folders::new();
     dirs.file("a/original.txt", b"original");

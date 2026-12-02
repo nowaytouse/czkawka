@@ -65,6 +65,7 @@ export component MainWindow inherits Window {
     callback show_error_popup(string); // Generic error message popup, Rust -> Slint
 
     title <=> Translations.main_window_title_text;
+    icon: @image-url("../icons/krokiet_app_icon.png");
 
     min-width: 300px;
     preferred-width: 800px;

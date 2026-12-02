@@ -6,7 +6,7 @@ use std::path::{Component, Path, PathBuf};
 use serde::Serialize;
 
 use super::Report;
-use super::plan::{EntryKind, EntryStamp, Plan, build_plan};
+use super::plan::{EntryKind, EntryStamp, Plan, build_plan_for};
 
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
 pub(super) fn check_volume(plan: &Plan) -> io::Result<()> {
@@ -31,7 +31,17 @@ pub(super) fn check_volume(_plan: &Plan) -> io::Result<()> {
 }
 
 pub(super) fn apply(plan: &Plan, reference_dirs: &[PathBuf], protected: &HashSet<PathBuf>) -> io::Result<Report> {
-    let fresh = build_plan(&plan.a, &plan.b, &plan.c, plan.match_by_hash)?;
+    apply_with_trash(plan, reference_dirs, protected, |path| {
+        czkawka_core::common::fs_ops::trash_recovery_batch(path).map_err(io::Error::other)
+    })
+}
+
+fn apply_with_trash(plan: &Plan, reference_dirs: &[PathBuf], protected: &HashSet<PathBuf>, trash_batch: impl FnOnce(&Path) -> io::Result<()>) -> io::Result<Report> {
+    let mut fresh = build_plan_for(&plan.a, &plan.b, (!plan.grouped_trash).then_some(plan.c.as_path()), plan.match_by_hash)?;
+    // Sibling activity beside A does not affect a new, exclusively created Trash batch.
+    if plan.grouped_trash && fresh.c_root.same_identity(&plan.c_root) {
+        fresh.c_root = plan.c_root.clone();
+    }
     if &fresh != plan {
         return Err(io::Error::other("The folders changed after preview. Preview the new plan before applying it."));
     }
@@ -42,8 +52,21 @@ pub(super) fn apply(plan: &Plan, reference_dirs: &[PathBuf], protected: &HashSet
     check_references(plan, reference_dirs)?;
     check_protected(plan, protected)?;
 
-    let archive = create_archive(&plan.c)?;
-    let operations = operations(plan, &archive);
+    let archive = create_archive(&plan.c, if plan.grouped_trash { ".krokiet-recovery-" } else { "krokiet-mirror-" })?;
+    let (files, batch_name) = if plan.grouped_trash && (!plan.archive_files.is_empty() || !plan.archive_dirs.is_empty()) {
+        let batch = create_archive(&archive, "C-Krokiet-")?;
+        let name = batch
+            .file_name()
+            .and_then(|name| name.to_str())
+            .ok_or_else(|| io::Error::other("Missing recovery batch name"))?
+            .to_owned();
+        (batch, Some(name))
+    } else {
+        let files = archive.join("files");
+        make_directory(&files)?;
+        (files, None)
+    };
+    let operations = operations(plan, &files);
     let mut completed = 0;
     let result = (|| -> io::Result<()> {
         let receipt = OpenOptions::new().write(true).create_new(true).open(archive.join("plan.json"))?;
@@ -54,6 +77,7 @@ pub(super) fn apply(plan: &Plan, reference_dirs: &[PathBuf], protected: &HashSet
                 "source": plan.a,
                 "template": plan.b,
                 "archive": archive,
+                "trash_batch": batch_name,
                 "operations": operations,
                 "missing": plan.missing,
                 "ambiguous": plan.ambiguous,
@@ -64,8 +88,6 @@ pub(super) fn apply(plan: &Plan, reference_dirs: &[PathBuf], protected: &HashSet
         )?;
         receipt.sync_all()?;
         let mut journal = OpenOptions::new().write(true).create_new(true).open(archive.join("completed.jsonl"))?;
-        let files = archive.join("files");
-        make_directory(&files)?;
         let archive_stamp = EntryStamp::read(&archive)?;
         let files_stamp = EntryStamp::read(&files)?;
         for operation in &operations {
@@ -79,6 +101,11 @@ pub(super) fn apply(plan: &Plan, reference_dirs: &[PathBuf], protected: &HashSet
             journal.write_all(b"\n")?;
             journal.sync_data()?;
         }
+        if batch_name.is_some() {
+            ensure_root(&archive, &archive_stamp)?;
+            ensure_root(&files, &files_stamp)?;
+            trash_batch(&files).map_err(|error| io::Error::other(format!("Could not send the batch to Trash: {error}. Recover it at {files:?}")))?;
+        }
         Ok(())
     })();
     result.map_err(|error| {
@@ -89,15 +116,16 @@ pub(super) fn apply(plan: &Plan, reference_dirs: &[PathBuf], protected: &HashSet
     })?;
     Ok(Report {
         archive,
+        trash_batch: batch_name,
         completed,
         missing: plan.missing.len(),
         unresolved: plan.blocked.len(),
     })
 }
 
-fn create_archive(parent: &Path) -> io::Result<PathBuf> {
+fn create_archive(parent: &Path, prefix: &str) -> io::Result<PathBuf> {
     let mut builder = tempfile::Builder::new();
-    builder.prefix("krokiet-mirror-");
+    builder.prefix(prefix);
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -113,7 +141,7 @@ fn check_references(plan: &Plan, reference_dirs: &[PathBuf]) -> io::Result<()> {
             Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
             Err(error) => return Err(path_error(reference, &error)),
         };
-        if overlaps(&plan.a, &reference) || overlaps(&plan.c, &reference) {
+        if overlaps(&plan.a, &reference) || (!plan.grouped_trash && overlaps(&plan.c, &reference)) {
             return Err(io::Error::other(format!("A and the archive must be outside configured reference folders: {reference:?}")));
         }
     }
@@ -133,7 +161,7 @@ fn check_protected(plan: &Plan, protected: &HashSet<PathBuf>) -> io::Result<()> 
             .chain(&plan.archive_dirs)
             .chain(&plan.create_dirs)
             .chain(plan.move_files.iter().flat_map(|item| [&item.source, &item.destination]));
-        if affected.into_iter().any(|path| overlaps(&plan.a.join(path), &canonical)) || overlaps(&plan.c, &canonical) {
+        if affected.into_iter().any(|path| overlaps(&plan.a.join(path), &canonical)) || (!plan.grouped_trash && overlaps(&plan.c, &canonical)) {
             return Err(io::Error::other(format!("The mirror plan would touch a protected path: {saved:?}")));
         }
     }
@@ -161,8 +189,7 @@ enum Operation {
     ArchiveFolder { source: PathBuf, destination: PathBuf },
 }
 
-fn operations(plan: &Plan, archive: &Path) -> Vec<Operation> {
-    let files = archive.join("files");
+fn operations(plan: &Plan, files: &Path) -> Vec<Operation> {
     let mut result = Vec::new();
     result.extend(plan.archive_files.iter().map(|path| Operation::ArchiveFile {
         source: plan.a.join(path),
@@ -335,6 +362,7 @@ fn rename_no_replace(_source: &Path, _destination: &Path) -> io::Result<()> {
 
 #[cfg(all(test, any(target_os = "linux", target_os = "macos", windows)))]
 mod tests {
+    use super::super::plan::build_plan;
     use super::*;
 
     struct Fixture {
@@ -388,6 +416,68 @@ mod tests {
         }
         assert_eq!(fs::read_to_string(result.archive.join("completed.jsonl")).unwrap().lines().count(), result.completed);
         assert_eq!(result.missing, 1);
+    }
+
+    #[test]
+    fn grouped_trash_contains_both_trees_and_respects_the_read_only_template() {
+        let f = fixture().unwrap();
+        let extra_paths = ["E/bbbb/cccc", "F/aaaa/gggg"];
+        for name in extra_paths {
+            let file = f.a.join(name);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, name).unwrap();
+        }
+        fs::write(f.b.join("missing"), "template").unwrap();
+        let plan = build_plan_for(&f.a, &f.b, None, false).unwrap();
+        assert!(plan.grouped_trash);
+        assert!(f.a.join(extra_paths[0]).is_file());
+        fs::write(f.a.parent().unwrap().join("unrelated sibling"), b"outside the plan").unwrap();
+        let result = apply_with_trash(&plan, std::slice::from_ref(&f.b), &HashSet::new(), |batch| {
+            assert!(batch.file_name().unwrap().to_str().unwrap().starts_with("C-Krokiet-"));
+            fs::rename(batch, f.c.join(batch.file_name().unwrap()))
+        })
+        .unwrap();
+        let batch = f.c.join(result.trash_batch.unwrap());
+        for name in extra_paths {
+            assert_eq!(fs::read_to_string(batch.join(name)).unwrap(), name);
+            assert!(!f.a.join(name).exists());
+        }
+        assert_eq!(fs::read_dir(&f.c).unwrap().count(), 1);
+        assert_eq!(fs::read_to_string(f.b.join("missing")).unwrap(), "template");
+        assert!(result.archive.join("completed.jsonl").is_file());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "uses the macOS Trash with a generated fixture"]
+    fn grouped_trash_round_trip_on_macos() {
+        let f = fixture().unwrap();
+        fs::create_dir(f.a.join("extras")).unwrap();
+        fs::write(f.a.join("extras/receipt"), b"Krokiet synthetic trash test").unwrap();
+        let plan = build_plan_for(&f.a, &f.b, None, false).unwrap();
+        let result = apply(&plan, &[], &HashSet::new()).unwrap();
+        let batch = result.trash_batch.unwrap();
+        let path = home::home_dir().unwrap().join(".Trash").join(batch);
+        assert_eq!(fs::read(path.join("extras/receipt")).unwrap(), b"Krokiet synthetic trash test");
+        rename_exclusive(&path, &f.c.join("restored")).unwrap();
+        assert_eq!(fs::read(f.c.join("restored/extras/receipt")).unwrap(), b"Krokiet synthetic trash test");
+    }
+
+    #[test]
+    fn trash_rejection_keeps_the_entire_batch_and_journal_recoverable() {
+        let f = fixture().unwrap();
+        fs::write(f.a.join("extra"), "recover").unwrap();
+        let plan = build_plan_for(&f.a, &f.b, None, false).unwrap();
+        let mut retained = PathBuf::new();
+        let error = apply_with_trash(&plan, &[], &HashSet::new(), |batch| {
+            retained = batch.to_owned();
+            Err(io::Error::other("Trash unavailable"))
+        })
+        .err()
+        .unwrap();
+        assert!(error.to_string().contains(retained.to_str().unwrap()));
+        assert_eq!(fs::read_to_string(retained.join("extra")).unwrap(), "recover");
+        assert!(retained.parent().unwrap().join("plan.json").is_file());
     }
 
     #[test]

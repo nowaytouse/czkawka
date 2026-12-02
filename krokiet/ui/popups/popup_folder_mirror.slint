@@ -2,6 +2,7 @@ import { Button, CheckBox, LineEdit } from "std-widgets.slint";
 import { PopupBase } from "../components/popup_base.slint";
 import { ColorPalette } from "../globals/color_palette.slint";
 import { FolderMirrorState, MirrorFolder } from "../globals/folder_mirror_state.slint";
+import { Settings } from "../globals/settings.slint";
 import { FontSizes } from "../globals/fonts.slint";
 import { Translations } from "../globals/translations.slint";
 
@@ -45,7 +46,7 @@ export component PopupFolderMirror inherits Rectangle {
         enabled_ok_button: !FolderMirrorState.busy
             && FolderMirrorState.target_path != ""
             && FolderMirrorState.reference_path != ""
-            && FolderMirrorState.archive_path != "";
+            && (FolderMirrorState.grouped_trash || FolderMirrorState.archive_path != "");
 
         VerticalLayout {
             padding: 10px;
@@ -61,16 +62,20 @@ export component PopupFolderMirror inherits Rectangle {
                 folder_path: FolderMirrorState.reference_path;
                 folder: MirrorFolder.Reference;
             }
-            MirrorPath {
+            CheckBox {
+                text: Translations.organize_grouped_trash_text;
+                checked <=> Settings.organize_grouped_trash;
+                enabled: !FolderMirrorState.busy;
+            }
+            if !FolderMirrorState.grouped_trash: MirrorPath {
                 label: Translations.folder_mirror_archive_text;
                 folder_path: FolderMirrorState.archive_path;
                 folder: MirrorFolder.Archive;
             }
             CheckBox {
                 text: Translations.folder_mirror_hash_matching_text;
-                checked <=> FolderMirrorState.hash_matching;
+                checked <=> Settings.organize_content_matching;
                 enabled: !FolderMirrorState.busy;
-                toggled => { FolderMirrorState.invalidate_preview(); }
             }
             Text {
                 text: Translations.folder_mirror_hint_text;

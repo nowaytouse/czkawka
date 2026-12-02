@@ -447,6 +447,8 @@ pub(crate) fn set_settings_to_gui(app: &MainWindow, custom_settings: &SettingsCu
 
     settings.set_recursive_search(custom_settings.recursive_search);
     settings.set_duplicate_image_preview(custom_settings.duplicate_image_preview);
+    settings.set_organize_content_matching(custom_settings.organize_content_matching);
+    settings.set_organize_grouped_trash(custom_settings.organize_grouped_trash);
     settings.set_duplicate_use_prehash(custom_settings.duplicate_use_prehash);
     settings.set_duplicate_minimal_hash_cache_size(custom_settings.duplicate_minimal_hash_cache_size.to_string().into());
     settings.set_duplicate_minimal_prehash_cache_size(custom_settings.duplicate_minimal_prehash_cache_size.to_string().into());
@@ -847,6 +849,8 @@ pub(crate) fn collect_settings(app: &MainWindow) -> SettingsCustom {
         ignore_other_file_systems,
         thread_number,
         duplicate_image_preview,
+        organize_content_matching: settings.get_organize_content_matching(),
+        organize_grouped_trash: settings.get_organize_grouped_trash(),
         duplicate_use_prehash,
         duplicate_minimal_hash_cache_size,
         duplicate_minimal_prehash_cache_size,

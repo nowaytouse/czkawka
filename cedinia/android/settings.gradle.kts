@@ -1,14 +1,14 @@
 pluginManagement {
     repositories {
         gradlePluginPortal()
-        google()
+        google { url = uri("https://dl-ssl.google.com/android/maven2/") }
         mavenCentral()
     }
 }
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
-        google()
+        google { url = uri("https://dl-ssl.google.com/android/maven2/") }
         mavenCentral()
     }
 }

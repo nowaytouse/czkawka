@@ -239,7 +239,7 @@ component ThreadSliderComponent inherits HorizontalLayout {
     Text {
         height: SettingsSize.item_height;
         vertical-alignment: TextVerticalAlignment.center;
-        text: round(slider.value) == 0 ? ("All (" + GuiState.maximum_threads + "/" + GuiState.maximum_threads + ")") : (round(slider.value) + "/" + GuiState.maximum_threads);
+        text: round(slider.value) == 0 ? (Translations.settings_all_threads + " (" + GuiState.maximum_threads + "/" + GuiState.maximum_threads + ")") : (round(slider.value) + "/" + GuiState.maximum_threads);
         font-size: FontSizes.normal;
     }
 }
@@ -786,13 +786,13 @@ export component SettingsList inherits VerticalLayout {
                 alignment: start;
                 spacing: 5px;
             HeaderText {
-                text: "File Protection (" + GuiState.protected_files_count + " files)";
+                text: Translations.protection_header + " (" + GuiState.protected_files_count + ")";
             }
 
             HorizontalLayout {
                 spacing: 5px;
                 Text {
-                    text: "Protected files stay visible in results with an amber marker, can't be checked, and are skipped by delete, move, link and rename. Right-click a row to protect or unprotect a single file.";
+                    text: Translations.protection_hint;
                     vertical-alignment: TextVerticalAlignment.center;
                     font-size: FontSizes.small;
                     color: ColorPalette.hint_color;
@@ -801,7 +801,7 @@ export component SettingsList inherits VerticalLayout {
             }
 
             Button {
-                text: "Clear All Protected Files";
+                text: Translations.protection_clear;
                 enabled: GuiState.protected_files_count > 0;
                 clicked => {
                     Callabler.clear_all_protected_files();

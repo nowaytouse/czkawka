@@ -668,6 +668,7 @@ sync-zh-cn:
     uv run --project misc python misc/fill_zh_cn_missing.py
     uv run --project misc misc/ai_translate/validate_translations.py krokiet/i18n --languages zh-CN
     uv run --project misc misc/ai_translate/validate_translations.py czkawka_core/i18n --languages zh-CN
+    uv run --project misc misc/ai_translate/validate_translations.py cedinia/i18n --languages zh-CN
 
 sync-fork-i18n: sync-zh-cn
 
@@ -701,6 +702,7 @@ unpack_translations path_to_file:
     unzip -q "{{path_to_file}}" -d /tmp/czkawka_unpack
     for lang_dir in /tmp/czkawka_unpack/i18n/*/; do \
         lang_code=$(basename "$lang_dir"); \
+        if [ "$lang_code" = "zh-CN" ]; then uv run --project misc python misc/fill_zh_cn_missing.py --import-dir "$lang_dir" || exit 1; continue; fi; \
         [ -f "$lang_dir/czkawka_core.ftl" ] && mkdir -p "czkawka_core/i18n/$lang_code" && cp "$lang_dir/czkawka_core.ftl" "czkawka_core/i18n/$lang_code/" && echo "Copied czkawka_core.ftl to czkawka_core/i18n/$lang_code/" || true; \
         [ -f "$lang_dir/krokiet.ftl" ] && mkdir -p "krokiet/i18n/$lang_code" && cp "$lang_dir/krokiet.ftl" "krokiet/i18n/$lang_code/" && echo "Copied krokiet.ftl to krokiet/i18n/$lang_code/" || true; \
         [ -f "$lang_dir/cedinia.ftl" ] && mkdir -p "cedinia/i18n/$lang_code" && cp "$lang_dir/cedinia.ftl" "cedinia/i18n/$lang_code/" && echo "Copied cedinia.ftl to cedinia/i18n/$lang_code/" || true; \

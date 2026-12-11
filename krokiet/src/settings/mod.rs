@@ -24,9 +24,8 @@ use crate::settings::combo_box::StringComboBoxItems;
 use crate::settings::disk_usage::{collect_disk_usage_settings, set_disk_usage_settings_to_gui};
 use crate::settings::model::{
     BasicSettings, ComboBoxItems, DEFAULT_BIGGEST_FILES, DEFAULT_MAX_VIDEO_THUMBNAIL_POSITION_PERCENT, DEFAULT_MAXIMUM_SIZE_KB, DEFAULT_MIN_VIDEO_THUMBNAIL_POSITION_PERCENT,
-    DEFAULT_MINIMUM_CACHE_SIZE, DEFAULT_MINIMUM_PREHASH_CACHE_SIZE, DEFAULT_MINIMUM_SIZE_KB, MAX_HASH_SIZE, PRESET_NAME_RESERVED, PRESET_NUMBER, RESERVER_PRESET_IDX,
-    SettingsCustom, default_video_optimizer_black_bar_min_percentage, default_video_optimizer_black_pixel_threshold, default_video_optimizer_max_samples,
-    default_video_optimizer_min_crop_size,
+    DEFAULT_MINIMUM_CACHE_SIZE, DEFAULT_MINIMUM_PREHASH_CACHE_SIZE, DEFAULT_MINIMUM_SIZE_KB, PRESET_NAME_RESERVED, PRESET_NUMBER, RESERVER_PRESET_IDX, SettingsCustom,
+    default_video_optimizer_black_bar_min_percentage, default_video_optimizer_black_pixel_threshold, default_video_optimizer_max_samples, default_video_optimizer_min_crop_size,
 };
 use crate::tools_visibility::{apply_hidden_tools, collect_hidden_tools};
 use crate::{Callabler, GuiState, MainWindow, Settings, flk};
@@ -462,19 +461,21 @@ pub(crate) fn set_settings_to_gui(app: &MainWindow, custom_settings: &SettingsCu
 
     set_combobox_custom_settings_items(&settings, custom_settings);
 
+    settings.set_similar_images_exact_pixels(custom_settings.similar_images_exact_pixels);
     settings.set_similar_images_sub_ignore_same_size(custom_settings.similar_images_sub_ignore_same_size);
-    settings.set_similar_images_sub_only_same_size(custom_settings.similar_images_sub_only_same_size);
-    settings.set_similar_images_sub_size_ratio_enabled(custom_settings.similar_images_sub_size_ratio_enabled);
-    settings.set_similar_images_sub_size_ratio(custom_settings.similar_images_sub_size_ratio as f32);
+    let only_same_size = custom_settings.similar_images_sub_only_same_size && !custom_settings.similar_images_sub_ignore_same_size;
+    settings.set_similar_images_sub_only_same_size(only_same_size);
+    settings.set_similar_images_sub_size_ratio_enabled(custom_settings.similar_images_sub_size_ratio_enabled && !only_same_size);
+    settings.set_similar_images_sub_size_ratio((custom_settings.similar_images_sub_size_ratio as f32).max(1.0));
     settings.set_similar_images_sub_ignore_same_resolution(custom_settings.similar_images_sub_ignore_same_resolution);
-    settings.set_similar_images_sub_max_similarity(MAX_HASH_SIZE);
-    settings.set_similar_images_sub_current_similarity(custom_settings.similar_images_sub_similarity as f32);
+    settings.set_similar_images_sub_current_similarity(custom_settings.similar_images_sub_similarity.clamp(0, settings.get_similar_images_sub_max_similarity()));
 
     settings.set_biggest_files_sub_number_of_files(custom_settings.biggest_files_sub_number_of_files.to_string().into());
 
+    settings.set_similar_videos_exact_packets(custom_settings.similar_videos_exact_packets);
     settings.set_similar_videos_sub_ignore_same_size(custom_settings.similar_videos_sub_ignore_same_size);
     settings.set_similar_videos_sub_ignore_same_resolution(custom_settings.similar_videos_sub_ignore_same_resolution);
-    settings.set_similar_videos_sub_current_similarity(custom_settings.similar_videos_sub_similarity as f32);
+    settings.set_similar_videos_sub_current_similarity(custom_settings.similar_videos_sub_similarity.clamp(0.0, 20.0));
     settings.set_similar_videos_sub_max_similarity(20.0);
     settings.set_similar_videos_skip_forward_amount(
         custom_settings
@@ -518,7 +519,7 @@ pub(crate) fn set_settings_to_gui(app: &MainWindow, custom_settings: &SettingsCu
             .clamp(subclip_slider_min, *ALLOWED_MATCH_FRACTION.end() as f32),
     );
 
-    settings.set_similar_videos_audio_check_content(custom_settings.similar_videos_audio_check_content);
+    settings.set_similar_videos_audio_check_content(custom_settings.similar_videos_audio_check_content && !custom_settings.similar_videos_exact_packets);
     settings.set_similar_videos_audio_preset_index(custom_settings.similar_videos_audio_preset_index);
     settings.set_similar_videos_audio_similarity_percent(
         custom_settings
@@ -712,7 +713,9 @@ pub(crate) fn collect_settings(app: &MainWindow) -> SettingsCustom {
     let similar_images_sub_size_ratio_enabled = settings.get_similar_images_sub_size_ratio_enabled();
     let similar_images_sub_size_ratio = settings.get_similar_images_sub_size_ratio() as f64;
     let similar_images_sub_ignore_same_resolution = settings.get_similar_images_sub_ignore_same_resolution();
-    let similar_images_sub_similarity = settings.get_similar_images_sub_current_similarity().round() as i32;
+    let similar_images_sub_similarity = settings
+        .get_similar_images_sub_current_similarity()
+        .clamp(0, settings.get_similar_images_sub_max_similarity());
 
     let duplicates_sub_check_method = combo_box_items.duplicates_check_method.config_name.clone();
     let duplicates_sub_available_hash_type = combo_box_items.duplicates_hash_type.config_name.clone();
@@ -721,7 +724,7 @@ pub(crate) fn collect_settings(app: &MainWindow) -> SettingsCustom {
 
     let similar_videos_sub_ignore_same_size = settings.get_similar_videos_sub_ignore_same_size();
     let similar_videos_sub_ignore_same_resolution = settings.get_similar_videos_sub_ignore_same_resolution();
-    let similar_videos_sub_similarity = settings.get_similar_videos_sub_current_similarity().round() as i32;
+    let similar_videos_sub_similarity = settings.get_similar_videos_sub_current_similarity().clamp(0.0, 20.0);
     let similar_videos_crop_detect = settings.get_similar_videos_crop_detect();
     let similar_videos_window_count = settings.get_similar_videos_window_count() as u32;
     let similar_videos_visual_preset_index = settings.get_similar_videos_visual_preset_index();
@@ -863,6 +866,7 @@ pub(crate) fn collect_settings(app: &MainWindow) -> SettingsCustom {
         similar_images_sub_hash_alg,
         similar_images_sub_resize_algorithm,
         similar_images_sub_geometric_invariance,
+        similar_images_exact_pixels: settings.get_similar_images_exact_pixels(),
         similar_images_sub_ignore_same_size,
         similar_images_sub_only_same_size,
         similar_images_sub_size_ratio_enabled,
@@ -874,6 +878,7 @@ pub(crate) fn collect_settings(app: &MainWindow) -> SettingsCustom {
         duplicates_sub_name_case_sensitive,
         biggest_files_sub_method,
         biggest_files_sub_number_of_files,
+        similar_videos_exact_packets: settings.get_similar_videos_exact_packets(),
         similar_videos_sub_ignore_same_size,
         similar_videos_sub_ignore_same_resolution,
         similar_videos_sub_similarity,

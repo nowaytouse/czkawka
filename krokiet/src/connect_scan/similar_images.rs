@@ -5,7 +5,7 @@ use czkawka_core::common::tool_data::CommonData;
 use czkawka_core::common::traits::{ResultEntry, Search};
 use czkawka_core::common::{format_time, split_path};
 use czkawka_core::tools::similar_images;
-use czkawka_core::tools::similar_images::core::get_string_from_similarity;
+use czkawka_core::tools::similar_images::core::describe_image_match;
 use czkawka_core::tools::similar_images::{ImagesEntry, SimilarImages, SimilarImagesParameters};
 use rayon::prelude::*;
 use slint::{ComponentHandle, SharedString, Weak};
@@ -29,7 +29,7 @@ pub(crate) fn scan_similar_images(a: Weak<MainWindow>, sd: ScanData) {
                 .parse()
                 .unwrap_or_else(|_| panic!("Cannot parse hash size {}", sd.custom_settings.similar_images_sub_hash_size));
 
-            let params = SimilarImagesParameters::new(
+            let mut params = SimilarImagesParameters::new(
                 sd.custom_settings.similar_images_sub_similarity as u32,
                 hash_size,
                 hash_alg,
@@ -44,6 +44,8 @@ pub(crate) fn scan_similar_images(a: Weak<MainWindow>, sd: ScanData) {
                     .similar_images_sub_size_ratio_enabled
                     .then_some(sd.custom_settings.similar_images_sub_size_ratio),
             );
+            let exact_pixels = sd.custom_settings.similar_images_exact_pixels;
+            params.exact_pixels = exact_pixels;
             let mut tool = SimilarImages::new(params);
 
             set_common_settings(&mut tool, &sd.custom_settings, &sd.stop_flag);
@@ -75,7 +77,7 @@ pub(crate) fn scan_similar_images(a: Weak<MainWindow>, sd: ScanData) {
 
             let messages_data = MessagesData { critical, messages };
 
-            let rows = grouped_rows(vector, |fe| prepare_data_model_similar_images(fe, hash_size));
+            let rows = grouped_rows(vector, |fe| prepare_data_model_similar_images(fe, hash_size, exact_pixels));
             a.upgrade_in_event_loop(move |app| {
                 write_similar_images_results(&app, rows, messages_data, info, sd, stopped_search, hash_size, items_found, groups);
             })
@@ -111,10 +113,10 @@ fn write_similar_images_results(
     app.global::<GuiState>().set_info_text(messages_data.messages.into());
     reset_selection_at_end(app, ActiveTab::SimilarImages);
 }
-fn prepare_data_model_similar_images(fe: ImagesEntry, hash_size: u16) -> RowContent {
+fn prepare_data_model_similar_images(fe: ImagesEntry, hash_size: u16, exact_pixels: bool) -> RowContent {
     let (directory, file) = split_path(fe.get_path());
     let data_model_str_arr: [SharedString; MAX_STR_DATA_SIMILAR_IMAGES] = [
-        get_string_from_similarity(fe.difference, hash_size).into(),
+        describe_image_match(fe.difference, hash_size, exact_pixels).into(),
         format_size_exact(fe.size).into(),
         format!("{}x{}", fe.width, fe.height).into(),
         file.into(),
@@ -184,7 +186,7 @@ mod tests {
             hashes: Vec::new(),
             difference: 0,
         };
-        let (strings, numbers) = prepare_data_model_similar_images(entry, 8192);
+        let (strings, numbers) = prepare_data_model_similar_images(entry, 8192, false);
         assert_eq!(strings.len(), MAX_STR_DATA_SIMILAR_IMAGES);
         assert_eq!(numbers.len(), MAX_INT_DATA_SIMILAR_IMAGES);
         assert_eq!(strings[1].as_str(), "1.001 KB");

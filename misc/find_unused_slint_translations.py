@@ -44,7 +44,7 @@ def extract_slint_properties(slint_path: str) -> list[str]:
         for slint_line in lines:
             if "property " not in slint_line:
                 continue
-            properties.append(slint_line.split(">")[1].split(":")[0].strip())
+            properties.append(slint_line.split(">")[1].split(":")[0].strip().removesuffix(";"))
     properties.sort()
     return properties
 

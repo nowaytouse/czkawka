@@ -10,7 +10,10 @@ export global FolderMirrorState {
     in-out property <string> status_text;
     in-out property <[SingleMainListModel]> preview_rows: [];
     in-out property <bool> results_open: false;
+    in-out property <bool> exact_replica: false;
+    changed exact_replica => { self.invalidate_preview(); }
     out property <bool> hash_matching: Settings.organize_content_matching;
+    out property <bool> show_hashes: self.exact_replica || self.hash_matching;
     out property <bool> grouped_trash: Settings.organize_grouped_trash;
     changed hash_matching => { self.invalidate_preview(); }
     changed grouped_trash => { self.invalidate_preview(); }

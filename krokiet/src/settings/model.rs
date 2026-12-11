@@ -29,11 +29,10 @@ pub const DEFAULT_MINIMUM_CACHE_SIZE: i32 = 256;
 pub const DEFAULT_MINIMUM_PREHASH_CACHE_SIZE: i32 = 256;
 pub const DEFAULT_BIGGEST_FILES: i32 = 50;
 pub const DEFAULT_IMAGE_SIMILARITY: i32 = 10;
-pub const DEFAULT_VIDEO_SIMILARITY: i32 = 15;
+pub const DEFAULT_VIDEO_SIMILARITY: f32 = 15.0;
 pub const DEFAULT_HASH_SIZE: &str = "16";
 pub const DEFAULT_MAXIMUM_DIFFERENCE_VALUE: f32 = 3.0;
 pub const DEFAULT_MINIMAL_FRAGMENT_DURATION_VALUE: f32 = 5.0;
-pub const MAX_HASH_SIZE: f32 = 40.0;
 pub const DEFAULT_WINDOW_WIDTH: u32 = 800;
 pub const DEFAULT_WINDOW_HEIGHT: u32 = 600;
 pub const DEFAULT_MIN_VIDEO_THUMBNAIL_POSITION_PERCENT: u8 = 1;
@@ -102,6 +101,8 @@ pub struct SettingsCustom {
     #[serde(default = "default_geometric_invariance")]
     pub similar_images_sub_geometric_invariance: String,
     #[serde(default)]
+    pub similar_images_exact_pixels: bool,
+    #[serde(default)]
     pub similar_images_sub_ignore_same_size: bool,
     #[serde(default)]
     pub similar_images_sub_only_same_size: bool,
@@ -124,11 +125,13 @@ pub struct SettingsCustom {
     #[serde(default = "default_biggest_files")]
     pub biggest_files_sub_number_of_files: i32,
     #[serde(default)]
+    pub similar_videos_exact_packets: bool,
+    #[serde(default)]
     pub similar_videos_sub_ignore_same_size: bool,
     #[serde(default)]
     pub similar_videos_sub_ignore_same_resolution: bool,
     #[serde(default = "default_video_similarity")]
-    pub similar_videos_sub_similarity: i32,
+    pub similar_videos_sub_similarity: f32,
     #[serde(default = "default_audio_check_type")]
     pub similar_music_sub_audio_check_type: String,
     #[serde(default)]
@@ -502,7 +505,7 @@ fn default_biggest_method() -> String {
 fn default_audio_check_type() -> String {
     "tags".to_string()
 }
-fn default_video_similarity() -> i32 {
+fn default_video_similarity() -> f32 {
     DEFAULT_VIDEO_SIMILARITY
 }
 fn default_biggest_files() -> i32 {
@@ -665,5 +668,24 @@ mod organizer_tests {
         let saved = serde_json::to_string(&settings).unwrap();
         let restored: SettingsCustom = serde_json::from_str(&saved).unwrap();
         assert!(!restored.organize_content_matching && !restored.organize_grouped_trash);
+    }
+}
+
+#[cfg(test)]
+mod media_settings_tests {
+    use super::SettingsCustom;
+
+    #[test]
+    fn legacy_media_presets_keep_their_scale_and_new_comparisons_round_trip() {
+        let mut preset: SettingsCustom = serde_json::from_str(r#"{"similar_videos_sub_similarity":15,"similar_images_sub_hash_size":"8192"}"#).unwrap();
+        assert_eq!(preset.similar_videos_sub_similarity, 15.0);
+        assert_eq!(preset.similar_images_sub_hash_size, "8192");
+        assert!(!preset.similar_images_exact_pixels && !preset.similar_videos_exact_packets);
+        preset.similar_images_exact_pixels = true;
+        preset.similar_videos_exact_packets = true;
+        preset.similar_videos_sub_similarity = 0.25;
+        let restored: SettingsCustom = serde_json::from_value(serde_json::to_value(preset).unwrap()).unwrap();
+        assert!(restored.similar_images_exact_pixels && restored.similar_videos_exact_packets);
+        assert_eq!(restored.similar_videos_sub_similarity, 0.25);
     }
 }

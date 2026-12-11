@@ -117,6 +117,14 @@ The upstream source code remained available for manual builds at this release. T
 
 ## Fork Modifications (nowaytouse/czkawka)
 
+### Local comparison, folder replication and filename privacy - 2026-12-11
+
+- Added exact still-raster and encoded-packet comparisons for media whose descriptive metadata differs. Extended the perceptual controls and brought CLI image hash sizes up to the desktop range.
+- Added an explicit folder replica mode with a missing, changed and extra preview, recoverable replacements and a final directory and BLAKE3 content check. The existing organizer remains available.
+- Added filename privacy on macOS and Linux. It saves a private manifest before renaming, checks file contents before restoring names and can restore downloaded copies with the same folder layout.
+- Completed Simplified Chinese coverage for Krokiet, the core and Cedinia, including help, file protection and disk usage. Crowdin imports preserve local translations for keys missing from the archive.
+- Adapted SVG checking to usvg 0.51 and refreshed the existing Rust and Android dependency changes.
+
 ### Organize Files and image comparison - 2026-12-01
 
 - Combined same-name search and Folder Mirror under Organize Files. Keep B read-only, review the plan in the main table, and send surplus paths from A to Trash in a single recoverable folder. Presets remember content matching and grouped Trash; the same-volume archive remains available.

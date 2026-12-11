@@ -19,6 +19,7 @@ import { PopupNewDirectories } from "popups/popup_new_directories.slint";
 import { PopupDelete } from "popups/popup_delete.slint";
 import { PopupTrash } from "popups/popup_trash.slint";
 import { PopupMoveFolders } from "popups/popup_move_folders.slint";
+import { FilenamePrivacyNotice, PopupFilenamePrivacy } from "popups/popup_filename_privacy.slint";
 import { PopupFolderMirror } from "popups/popup_folder_mirror.slint";
 import { FolderMirrorState, MirrorFolder } from "globals/folder_mirror_state.slint";
 import { PopupSelectResults } from "popups/popup_select_results.slint";
@@ -246,6 +247,7 @@ export component MainWindow inherits Window {
             show_action_popup(popup_request) => {
                 request_setup_action_popup(popup_request);
             }
+            show_filename_privacy_popup => { filename_privacy_popup.show_popup(); }
             show_folder_mirror_popup => {
                 folder_mirror_popup_window.show_popup();
             }
@@ -328,6 +330,11 @@ export component MainWindow inherits Window {
         height: root.height;
         width: root.width;
         x: 0.0; y: 0.0;
+    }
+
+    filename_privacy_popup := PopupFilenamePrivacy {
+        width: root.width; height: root.height;
+        x: 0; y: 0;
     }
 
     folder_mirror_popup_window := PopupFolderMirror {
@@ -498,10 +505,17 @@ export component MainWindow inherits Window {
             mouse-cursor: MouseCursor.default;
         }
 
-        Text {
+        if GuiState.privacy_message != "": FilenamePrivacyNotice {
+            width: min(600px, parent.width - 24px);
+            height: self.preferred-height;
+            x: (parent.width - self.width) / 2;
+            y: max(0px, (parent.height - self.height) / 2);
+        }
+
+        if GuiState.privacy_message == "": Text {
             width: parent.width;
             height: parent.height;
-            text: Translations.file_dialog_open_text;
+            text: GuiState.privacy_busy ? Translations.privacy_working_text : Translations.file_dialog_open_text;
             font-size: FontSizes.header;
             color: ColorPalette.scrim_text_color;
             vertical-alignment: center;

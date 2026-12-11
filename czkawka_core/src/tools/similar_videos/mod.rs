@@ -1,4 +1,5 @@
 pub mod core;
+mod exact_packets;
 pub mod traits;
 
 pub use similario_core::VideoSignature;
@@ -38,13 +39,13 @@ pub const MAX_TOLERANCE: i32 = 20;
 
 pub const DEFAULT_CROP_DETECT: bool = true;
 
-pub const ALLOWED_SKIP_FORWARD_AMOUNT: RangeInclusive<u32> = 0..=300;
+pub const ALLOWED_SKIP_FORWARD_AMOUNT: RangeInclusive<u32> = 0..=3600;
 pub const DEFAULT_SKIP_FORWARD_AMOUNT: u32 = 15;
 
 pub const ALLOWED_VID_HASH_DURATION: RangeInclusive<u32> = 2..=60;
 pub const DEFAULT_VID_HASH_DURATION: u32 = 10;
 
-pub const ALLOWED_WINDOW_COUNT: RangeInclusive<u32> = 1..=20;
+pub const ALLOWED_WINDOW_COUNT: RangeInclusive<u32> = 1..=32;
 pub const DEFAULT_WINDOW_COUNT: u32 = 5;
 
 pub const ALLOWED_DURATION_TOLERANCE_PCT: RangeInclusive<f64> = 0.0..=100.0;
@@ -152,7 +153,9 @@ impl FileEntry {
 
 #[derive(Clone, Debug)]
 pub struct SimilarVideosParameters {
-    pub tolerance: i32,
+    /// Compare complete packet fingerprints in visual mode. Off by default.
+    pub exact_packets: bool,
+    pub tolerance: f64,
     pub exclude_videos_with_same_size: bool,
     pub exclude_videos_with_same_resolution: bool,
     pub skip_forward_amount: u32,
@@ -176,7 +179,7 @@ pub struct SimilarVideosParameters {
 
 impl SimilarVideosParameters {
     pub fn new(
-        tolerance: i32,
+        tolerance: impl Into<f64>,
         exclude_videos_with_same_size: bool,
         exclude_videos_with_same_resolution: bool,
         skip_forward_amount: u32,
@@ -196,7 +199,8 @@ impl SimilarVideosParameters {
         audio_length_ratio: f64,
         audio_min_duration_seconds: u32,
     ) -> Self {
-        assert!((0..=MAX_TOLERANCE).contains(&tolerance));
+        let tolerance = tolerance.into();
+        assert!((0.0..=f64::from(MAX_TOLERANCE)).contains(&tolerance));
         assert!(ALLOWED_SKIP_FORWARD_AMOUNT.contains(&skip_forward_amount));
         assert!(ALLOWED_VID_HASH_DURATION.contains(&duration));
         assert!(ALLOWED_WINDOW_COUNT.contains(&window_count));
@@ -206,6 +210,7 @@ impl SimilarVideosParameters {
         assert!(ALLOWED_AUDIO_SIMILARITY_PERCENT.contains(&audio_similarity_percent));
         assert!(ALLOWED_AUDIO_LENGTH_RATIO.contains(&audio_length_ratio));
         Self {
+            exact_packets: false,
             tolerance,
             exclude_videos_with_same_size,
             exclude_videos_with_same_resolution,

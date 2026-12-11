@@ -63,6 +63,11 @@ export component PopupFolderMirror inherits Rectangle {
                 folder: MirrorFolder.Reference;
             }
             CheckBox {
+                text: Translations.folder_mirror_replica_mode_text;
+                checked <=> FolderMirrorState.exact_replica;
+                enabled: !FolderMirrorState.busy;
+            }
+            CheckBox {
                 text: Translations.organize_grouped_trash_text;
                 checked <=> Settings.organize_grouped_trash;
                 enabled: !FolderMirrorState.busy;
@@ -72,13 +77,13 @@ export component PopupFolderMirror inherits Rectangle {
                 folder_path: FolderMirrorState.archive_path;
                 folder: MirrorFolder.Archive;
             }
-            CheckBox {
+            if !FolderMirrorState.exact_replica: CheckBox {
                 text: Translations.folder_mirror_hash_matching_text;
                 checked <=> Settings.organize_content_matching;
                 enabled: !FolderMirrorState.busy;
             }
             Text {
-                text: Translations.folder_mirror_hint_text;
+                text: FolderMirrorState.exact_replica ? Translations.folder_mirror_replica_hint_text : Translations.folder_mirror_hint_text;
                 color: ColorPalette.hint_color;
                 font-size: FontSizes.small;
                 wrap: TextWrap.word-wrap;

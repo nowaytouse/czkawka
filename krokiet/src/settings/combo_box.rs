@@ -96,18 +96,14 @@ impl StringComboBoxItems {
             })
             .collect();
 
-        let hash_size = Self::convert_to_combobox_items(&[
-            ("8", "8", 8u16),
-            ("16", "16", 16),
-            ("32", "32", 32),
-            ("64", "64", 64),
-            ("256", "256", 256),
-            ("512", "512", 512),
-            ("1024", "1024", 1024),
-            ("2048", "2048", 2048),
-            ("4096", "4096", 4096),
-            ("8192", "8192", 8192),
-        ]);
+        let hash_size = czkawka_core::tools::similar_images::HASH_SIZES
+            .into_iter()
+            .map(|value| StringComboBoxItem {
+                config_name: value.to_string(),
+                display_name: value.to_string(),
+                value,
+            })
+            .collect();
         let resize_algorithm = Self::convert_to_combobox_items(&[
             ("lanczos3", "Lanczos3", FilterType::Lanczos3),
             ("gaussian", "Gaussian", FilterType::Gaussian),
@@ -314,7 +310,7 @@ mod tests {
     #[test]
     fn similar_image_hash_sizes_match_the_core_range() {
         let hash_sizes = StringComboBoxItems::regenerate_items().hash_size.into_iter().map(|item| item.value).collect::<Vec<_>>();
-        assert_eq!(hash_sizes, [8, 16, 32, 64, 256, 512, 1024, 2048, 4096, 8192]);
+        assert_eq!(hash_sizes, [8, 16, 32, 64, 256, 512, 1024, 2048, 4096, 8192, 128]);
 
         for hash_size in hash_sizes {
             let parameters = SimilarImagesParameters::new(1, hash_size, HashAlg::Gradient, FilterType::Lanczos3, false, false, GeometricInvariance::Off);

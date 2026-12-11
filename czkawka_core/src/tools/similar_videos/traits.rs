@@ -8,7 +8,7 @@ use fun_time::fun_time;
 use humansize::{BINARY, format_size};
 
 use crate::common::consts::VIDEO_FILES_EXTENSIONS;
-use crate::common::ffmpeg_utils::ensure_ffmpeg_programs_available;
+use crate::common::ffmpeg_utils::{VideoTool, ensure_ffmpeg_programs_available};
 use crate::common::model::{CheckingMethod, WorkContinueStatus};
 use crate::common::progress_data::ProgressData;
 use crate::common::tool_data::{CommonData, CommonToolData, DeleteItemType, DeleteMethod};
@@ -48,7 +48,12 @@ impl Search for SimilarVideos {
                 }
             } else {
                 // Visual similarity mode (existing behaviour, requires ffmpeg)
-                if !ensure_ffmpeg_programs_available(&mut self.common_data.text_messages) {
+                if self.params.exact_packets && !self.params.generate_thumbnails {
+                    if let Err(error) = VideoTool::Ffprobe.resolve() {
+                        self.common_data.text_messages.critical = Some(error.to_string());
+                        return;
+                    }
+                } else if !ensure_ffmpeg_programs_available(&mut self.common_data.text_messages) {
                     return;
                 }
 
@@ -134,6 +139,12 @@ impl PrintResults for SimilarVideos {
             )
         }
 
+        if self.params.exact_packets && !self.params.check_audio_content {
+            writeln!(
+                writer,
+                "Comparison: complete encoded packet contents, order, timestamps and stream parameters (excluding container tags and chapters)."
+            )?;
+        }
         if !self.similar_vectors.is_empty() {
             write!(writer, "{} videos which have similar friends\n\n", self.similar_vectors.len())?;
 

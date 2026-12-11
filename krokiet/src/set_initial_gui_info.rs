@@ -34,6 +34,13 @@ pub(crate) fn apply_combo_box_translations(app: &MainWindow) {
     } = &*collected_items;
 
     settings.set_languages_list(VecModel::from_slice(&StringComboBoxItems::get_display_names(languages)));
+    let limits: Vec<_> = hash_size
+        .iter()
+        .map(|item| {
+            czkawka_core::tools::similar_images::return_similarity_from_similarity_preset(czkawka_core::tools::similar_images::SimilarityPreset::Minimal, item.value) as i32
+        })
+        .collect();
+    settings.set_similar_images_distance_limits(VecModel::from_slice(&limits));
     settings.set_similar_images_sub_available_hash_size(VecModel::from_slice(&StringComboBoxItems::get_display_names(hash_size)));
     settings.set_similar_images_sub_available_resize_algorithm(VecModel::from_slice(&StringComboBoxItems::get_display_names(resize_algorithm)));
     settings.set_similar_images_sub_available_hash_type(VecModel::from_slice(&StringComboBoxItems::get_display_names(image_hash_alg)));

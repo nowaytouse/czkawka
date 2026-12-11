@@ -59,7 +59,7 @@ export global Settings {
 
     // Allowed subsettings
     // Similar Images
-    in-out property <[string]> similar_images_sub_available_hash_size: ["8", "16", "32", "64", "256", "512", "1024", "2048", "4096", "8192"];
+    in-out property <[string]> similar_images_sub_available_hash_size: ["8", "16", "32", "64", "256", "512", "1024", "2048", "4096", "8192", "128"];
     in-out property <int> similar_images_sub_hash_size_index: 1;
     in-out property <string> similar_images_sub_hash_size_value: "16";
     in-out property <[string]> similar_images_sub_available_resize_algorithm: ["Lanczos3", "Gaussian", "CatmullRom", "Triangle", "Nearest"];
@@ -71,8 +71,13 @@ export global Settings {
     in-out property <[string]> similar_images_sub_available_geometric_invariance: ["Off", "Mirror + Flip", "Mirror + Flip + Rotate 90"];
     in-out property <int> similar_images_sub_geometric_invariance_index: 0;
     in-out property <string> similar_images_sub_geometric_invariance_value: "Off";
-    in-out property <float> similar_images_sub_max_similarity: 40;
-    in-out property <float> similar_images_sub_current_similarity: 20;
+    in-out property <[int]> similar_images_distance_limits;
+    out property <int> similar_images_sub_max_similarity: max(40, similar_images_distance_limits[similar_images_sub_hash_size_index]);
+    in-out property <int> similar_images_sub_current_similarity: 20;
+    changed similar_images_sub_max_similarity => {
+        similar_images_sub_current_similarity = clamp(similar_images_sub_current_similarity, 0, similar_images_sub_max_similarity);
+    }
+    in-out property <bool> similar_images_exact_pixels: false;
     in-out property <bool> similar_images_sub_ignore_same_size: false;
     in-out property <bool> similar_images_sub_only_same_size: false;
     in-out property <bool> similar_images_sub_size_ratio_enabled: false;
@@ -97,13 +102,14 @@ export global Settings {
     in-out property <string> biggest_files_sub_number_of_files: 50;
 
     // Similar Videos
+    in-out property <bool> similar_videos_exact_packets: false;
     in-out property <bool> similar_videos_sub_ignore_same_size;
     in-out property <bool> similar_videos_sub_ignore_same_resolution;
     in-out property <float> similar_videos_sub_max_similarity: 20;
     in-out property <float> similar_videos_sub_current_similarity: 15;
 
     in-out property <float> similar_videos_skip_forward_amount: 15;
-    in-out property <float> similar_videos_skip_forward_amount_max: 360;
+    in-out property <float> similar_videos_skip_forward_amount_max: 3600;
     in-out property <float> similar_videos_skip_forward_amount_min: 1;
 
     in-out property <float> similar_videos_vid_hash_duration: 10;
@@ -111,7 +117,7 @@ export global Settings {
     in-out property <float> similar_videos_vid_hash_duration_min: 1;
 
     in-out property <float> similar_videos_window_count: 5;
-    in-out property <float> similar_videos_window_count_max: 20;
+    in-out property <float> similar_videos_window_count_max: 32;
     in-out property <float> similar_videos_window_count_min: 1;
 
     in-out property <bool> similar_videos_crop_detect: true;

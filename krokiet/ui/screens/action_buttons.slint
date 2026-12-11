@@ -28,6 +28,7 @@ export component ActionButtons inherits HorizontalLayout {
     callback show_sort_popup(length, length);
     callback show_action_popup(PopupRequest);
     callback show_folder_mirror_popup();
+    callback show_filename_privacy_popup();
 
     in-out property <[SingleMainListModel]> duplicate_files_model: [];
     in-out property <[SingleMainListModel]> exact_filenames_model: [];
@@ -145,6 +146,16 @@ export component ActionButtons inherits HorizontalLayout {
         clicked => { root.show_folder_mirror_popup(); }
     }
 
+    if GuiState.privacy_available && active_tab == ActiveTab.ExactFilenames && !root.mirror_results_visible: Button {
+        height: parent.height;
+        enabled: !scanning && !processing && !GuiState.file_dialog_open;
+        text: Settings.show_only_icons ? "" : Translations.privacy_title_text;
+        icon: @image-url("../../icons/krokiet_rename.svg");
+        colorize-icon: true;
+        if Settings.show_only_icons: Tooltip { text: @markdown("\{Translations.privacy_title_text}"); }
+        clicked => { root.show_filename_privacy_popup(); }
+    }
+
     if root.mirror_results_visible: Button {
         height: parent.height;
         enabled: !FolderMirrorState.busy && !root.processing && FolderMirrorState.can_apply;
@@ -215,7 +226,7 @@ export component ActionButtons inherits HorizontalLayout {
         visible: lists_enabled;
         height: parent.height;
         enabled: base_buttons_may_be_available && self.visible && checked_anything;
-        text: self.visible && Settings.show_only_icons ? "" : "Protect";
+        text: Translations.protect_action;
         colorize-icon: true;
         clicked => {
             Callabler.protect_selected_items();
@@ -228,7 +239,7 @@ export component ActionButtons inherits HorizontalLayout {
         // Protected rows can't be checked, so this acts on highlighted (focused) rows.
         // Enable it whenever any files are protected and results are visible.
         enabled: base_buttons_may_be_available && self.visible && GuiState.protected_files_count > 0;
-        text: self.visible && Settings.show_only_icons ? "" : "Unprotect";
+        text: Translations.unprotect_action;
         colorize-icon: true;
         clicked => {
             Callabler.unprotect_selected_items();

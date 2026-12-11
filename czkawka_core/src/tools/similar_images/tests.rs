@@ -336,3 +336,77 @@ fn organizer_reports_nearest_hash_and_keeps_all_matching_destinations() {
     assert_eq!(candidates.get(&9), Some(&1));
     assert_eq!(matched.into_iter().collect::<Vec<_>>(), [0, 1]);
 }
+
+#[test]
+fn exact_pixels_ignores_xmp_but_distinguishes_one_sample_and_precision() {
+    use std::fs;
+
+    let temp = TempDir::new().unwrap();
+    let path = temp.path();
+    let mut pixels = ImageBuffer::from_pixel(16, 16, Rgba([12345_u16, 0, 0, 65535]));
+    let base = path.join("base.png");
+    pixels.save(&base).unwrap();
+    // An uncompressed PNG iTXt XMP chunk immediately before IEND.
+    let mut bytes = fs::read(&base).unwrap();
+    let position = bytes.len() - 12;
+    let data = b"XML:com.adobe.xmp\0\0\0\0\0<x:xmpmeta xmlns:x='adobe:ns:meta/'/>";
+    let mut chunk = (data.len() as u32).to_be_bytes().to_vec();
+    chunk.extend_from_slice(b"iTXt");
+    chunk.extend_from_slice(data);
+    chunk.extend_from_slice(&crc32fast::hash(&chunk[4..]).to_be_bytes());
+    bytes.splice(position..position, chunk);
+    let tagged = path.join("with-xmp.png");
+    fs::write(&tagged, bytes).unwrap();
+    pixels.put_pixel(0, 0, Rgba([12346_u16, 0, 0, 65535]));
+    pixels.save(path.join("single-low-bit-change.png")).unwrap();
+    pixels.put_pixel(0, 0, Rgba([12345_u16, 0, 0, 65534]));
+    pixels.save(path.join("single-alpha-change.png")).unwrap();
+
+    let mut params = SimilarImagesParameters::new(40, 16, HashAlg::Mean, FilterType::Nearest, false, false, GeometricInvariance::MirrorFlip);
+    params.exact_pixels = true;
+    let mut finder = SimilarImages::new(params);
+    finder.set_included_paths(vec![path.to_path_buf()]);
+    finder.set_minimal_file_size(1);
+    finder.search(&Arc::new(AtomicBool::new(false)), None);
+    assert_eq!(finder.get_information().initial_found_files, 4);
+    let groups = finder.get_similar_images();
+    assert_eq!(groups.len(), 1);
+    let mut files: Vec<_> = groups[0].iter().map(|entry| entry.path.clone()).collect();
+    files.sort();
+    assert_eq!(files, [base.canonicalize().unwrap(), tagged.canonicalize().unwrap()]);
+}
+
+#[test]
+fn exact_pixels_ignore_exif_description_and_preserve_orientation() {
+    use std::fs::File;
+
+    use image::ImageEncoder;
+    use image::codecs::jpeg::JpegEncoder;
+
+    let temp = TempDir::new().unwrap();
+    let encode = |filename: &str, orientation: u8, description: u8| {
+        let path = temp.path().join(filename);
+        let mut encoder = JpegEncoder::new(File::create(&path).unwrap());
+        // Two inline TIFF entries: orientation (SHORT) and description (two ASCII bytes).
+        let mut exif = b"II\x2a\x00\x08\x00\x00\x00\x02\x00".to_vec();
+        exif.extend_from_slice(&[0x12, 1, 3, 0, 1, 0, 0, 0, orientation, 0, 0, 0]);
+        exif.extend_from_slice(&[0x0e, 1, 2, 0, 2, 0, 0, 0, description, 0, 0, 0]);
+        exif.extend_from_slice(&[0; 4]);
+        encoder.set_exif_metadata(exif).unwrap();
+        encoder.write_image(&[30; 24], 4, 2, image::ExtendedColorType::Rgb8).unwrap();
+        super::exact_pixels::fingerprint(&path).unwrap()
+    };
+    let base = encode("base.jpg", 1, b'A');
+    assert_eq!(base, encode("description.jpg", 1, b'B'));
+    assert_ne!(base, encode("rotated.jpg", 6, b'A'));
+}
+
+#[test]
+fn exact_pixels_reject_oversized_input_before_decoding() {
+    let temp = TempDir::new().unwrap();
+    let path = temp.path().join("oversized.jpg");
+    let file = std::fs::File::create(&path).unwrap();
+    file.set_len(500 * 1024 * 1024 + 1).unwrap();
+    let error = super::exact_pixels::fingerprint(&path).unwrap_err();
+    assert!(error.contains("500"), "{error}");
+}

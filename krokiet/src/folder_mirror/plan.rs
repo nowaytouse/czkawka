@@ -1,4 +1,5 @@
-mod hash;
+pub(super) mod hash;
+mod replica;
 mod similarity;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -16,30 +17,32 @@ pub(super) enum EntryKind {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct EntryStamp {
     pub(super) kind: EntryKind,
-    len: u64,
+    pub(super) len: u64,
     modified: SystemTime,
     created: Option<SystemTime>,
     #[cfg(any(unix, windows))]
     pub(super) device: u64,
     #[cfg(any(unix, windows))]
     inode: u64,
+    #[cfg(any(unix, windows))]
+    links: u64,
 }
 
 impl EntryStamp {
     pub(super) fn read(path: &Path) -> io::Result<Self> {
         #[cfg(windows)]
-        let (metadata, device, inode) = windows_metadata(path)?;
+        let (metadata, device, inode, links) = windows_metadata(path)?;
         #[cfg(not(windows))]
         let metadata = at(path, fs::symlink_metadata(path))?;
         Self::from_metadata(
             path,
             &metadata,
             #[cfg(windows)]
-            (device, inode),
+            (device, inode, links),
         )
     }
 
-    fn from_metadata(path: &Path, metadata: &fs::Metadata, #[cfg(windows)] (device, inode): (u64, u64)) -> io::Result<Self> {
+    fn from_metadata(path: &Path, metadata: &fs::Metadata, #[cfg(windows)] (device, inode, links): (u64, u64, u64)) -> io::Result<Self> {
         let kind = if metadata.is_file() {
             EntryKind::File
         } else if metadata.is_dir() {
@@ -48,9 +51,9 @@ impl EntryStamp {
             return Err(invalid(path, "Symbolic links and special files are not supported"));
         };
         #[cfg(unix)]
-        let (device, inode) = {
+        let (device, inode, links) = {
             use std::os::unix::fs::MetadataExt;
-            (metadata.dev(), metadata.ino())
+            (metadata.dev(), metadata.ino(), metadata.nlink())
         };
         Ok(Self {
             kind,
@@ -61,6 +64,8 @@ impl EntryStamp {
             device,
             #[cfg(any(unix, windows))]
             inode,
+            #[cfg(any(unix, windows))]
+            links,
         })
     }
 
@@ -80,7 +85,7 @@ impl EntryStamp {
 }
 
 #[cfg(windows)]
-fn windows_metadata(path: &Path) -> io::Result<(fs::Metadata, u64, u64)> {
+fn windows_metadata(path: &Path) -> io::Result<(fs::Metadata, u64, u64, u64)> {
     use std::os::windows::fs::OpenOptionsExt;
 
     use windows_sys::Win32::Storage::FileSystem::{FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT};
@@ -96,7 +101,7 @@ fn windows_metadata(path: &Path) -> io::Result<(fs::Metadata, u64, u64)> {
 }
 
 #[cfg(windows)]
-fn windows_handle_metadata(path: &Path, file: &fs::File) -> io::Result<(fs::Metadata, u64, u64)> {
+fn windows_handle_metadata(path: &Path, file: &fs::File) -> io::Result<(fs::Metadata, u64, u64, u64)> {
     use std::os::windows::io::AsRawHandle;
 
     use windows_sys::Win32::Storage::FileSystem::{BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_REPARSE_POINT, GetFileInformationByHandle};
@@ -113,7 +118,7 @@ fn windows_handle_metadata(path: &Path, file: &fs::File) -> io::Result<(fs::Meta
     if inode == 0 {
         return Err(invalid(path, "The filesystem did not report a file identity"));
     }
-    Ok((at(path, file.metadata())?, u64::from(info.dwVolumeSerialNumber), inode))
+    Ok((at(path, file.metadata())?, u64::from(info.dwVolumeSerialNumber), inode, u64::from(info.nNumberOfLinks)))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -135,6 +140,26 @@ pub(super) struct MediaSuggestion {
     pub(super) kind: MediaKind,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum MirrorMode {
+    Names,
+    Content,
+    Replica,
+}
+
+impl MirrorMode {
+    pub(crate) fn from_options(replica: bool, content_matching: bool) -> Self {
+        if replica {
+            Self::Replica
+        } else if content_matching {
+            Self::Content
+        } else {
+            Self::Names
+        }
+    }
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Plan {
     pub(super) a: PathBuf,
@@ -154,7 +179,8 @@ pub(crate) struct Plan {
     pub(super) missing: Vec<PathBuf>,
     pub(super) ambiguous: Vec<PathBuf>,
     pub(super) blocked: Vec<PathBuf>,
-    pub(super) match_by_hash: bool,
+    pub(super) mode: MirrorMode,
+    pub(super) copy_files: Vec<PathBuf>,
     pub(super) source_hashes: BTreeMap<PathBuf, String>,
     pub(super) template_hashes: BTreeMap<PathBuf, String>,
     pub(super) suggestions: Vec<MediaSuggestion>,
@@ -165,7 +191,15 @@ pub(super) fn build_plan(a: &Path, b: &Path, c: &Path, match_by_hash: bool) -> i
     build_plan_for(a, b, Some(c), match_by_hash)
 }
 
+#[cfg(test)]
 pub(super) fn build_plan_for(a: &Path, b: &Path, archive: Option<&Path>, match_by_hash: bool) -> io::Result<Plan> {
+    build_plan_in_mode(a, b, archive, MirrorMode::from_options(false, match_by_hash))
+}
+
+pub(super) fn build_plan_in_mode(a: &Path, b: &Path, archive: Option<&Path>, mode: MirrorMode) -> io::Result<Plan> {
+    if mode == MirrorMode::Replica {
+        replica::check_selected_roots(a, b, archive)?;
+    }
     let (a, a_root) = canonical_root(a)?;
     if a.ancestors().any(is_recovery_directory) {
         return Err(invalid(&a, "Choose a target outside the organizer recovery records"));
@@ -186,7 +220,7 @@ pub(super) fn build_plan_for(a: &Path, b: &Path, archive: Option<&Path>, match_b
     let a_entries = inventory(&a, &a_root, [&b_root, &c_root], &mut visited)?;
     let b_entries = inventory(&b, &b_root, [&a_root, &c_root], &mut visited)?;
     for (path, entry) in &a_entries {
-        if b_entries.get(path).is_some_and(|other| entry.kind != other.kind) {
+        if mode != MirrorMode::Replica && b_entries.get(path).is_some_and(|other| entry.kind != other.kind) {
             return Err(invalid(&a.join(path), "File and directory conflict with the template at this relative path"));
         }
     }
@@ -209,14 +243,19 @@ pub(super) fn build_plan_for(a: &Path, b: &Path, archive: Option<&Path>, match_b
         missing: Vec::new(),
         ambiguous: Vec::new(),
         blocked: Vec::new(),
-        match_by_hash,
+        mode,
+        copy_files: Vec::new(),
         source_hashes: BTreeMap::new(),
         template_hashes: BTreeMap::new(),
         suggestions: Vec::new(),
     };
-    plan.classify_files()?;
-    plan.classify_directories();
-    plan.check_new_destinations()?;
+    if mode == MirrorMode::Replica {
+        plan.classify_replica()?;
+    } else {
+        plan.classify_files()?;
+        plan.classify_directories();
+        plan.check_new_destinations()?;
+    }
     Ok(plan)
 }
 
@@ -248,14 +287,14 @@ impl Plan {
                     source: sources.remove(0),
                     destination: destinations.remove(0),
                 }),
-                _ if self.match_by_hash => self.match_hash_group(sources, destinations)?,
+                _ if self.mode == MirrorMode::Content => self.match_hash_group(sources, destinations)?,
                 _ => {
                     self.ambiguous.extend(sources);
                     self.blocked.extend(destinations);
                 }
             }
         }
-        if self.match_by_hash {
+        if self.mode == MirrorMode::Content {
             self.match_renamed_files()?;
         }
         self.move_files.sort_by(|left, right| left.source.cmp(&right.source));
@@ -310,12 +349,14 @@ impl Plan {
     }
 }
 
-#[cfg(any(target_os = "macos", windows, test))]
 fn check_case_collisions<'a>(root: &Path, paths: impl Iterator<Item = &'a Path>) -> io::Result<()> {
+    use unicode_normalization::UnicodeNormalization;
+
     let mut folded = BTreeMap::new();
     for path in paths {
         for parent in path.ancestors().take_while(|path| !path.as_os_str().is_empty()) {
-            let previous = folded.insert(parent.to_string_lossy().to_uppercase(), parent);
+            let key: String = parent.to_string_lossy().nfd().flat_map(char::to_uppercase).nfd().collect();
+            let previous = folded.insert(key, parent);
             if let Some(other) = previous
                 && other != parent
             {

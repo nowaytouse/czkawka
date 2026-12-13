@@ -65,6 +65,7 @@ mod connect_build_info;
 mod connect_clean_cache;
 mod connect_compare;
 mod connect_directories_changes;
+mod connect_filename_privacy;
 mod connect_folder_mirror;
 mod connect_open;
 mod connect_progress_receiver;
@@ -83,6 +84,8 @@ mod create_calculate_task_size;
 mod disk_usage;
 mod file_actions;
 mod file_protection;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod filename_privacy;
 mod folder_mirror;
 mod gpu_info;
 mod help;
@@ -213,6 +216,7 @@ fn main() {
     connect_trash_button(&app, progress_sender.clone(), stop_flag.clone());
     connect_scan_button(&app, progress_sender.clone(), stop_flag.clone(), Arc::clone(&shared_models), audio_player);
     connect_disk_usage(&app, Arc::clone(&shared_models));
+    connect_filename_privacy::connect(&app, Arc::clone(&shared_models));
     connect_folder_mirror::connect_folder_mirror(&app, Arc::clone(&shared_models));
     connect_stop_button(&app, stop_flag.clone());
     connect_open_items(&app);

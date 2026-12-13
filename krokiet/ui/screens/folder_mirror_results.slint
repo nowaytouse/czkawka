@@ -7,7 +7,7 @@ export component FolderMirrorResults inherits VerticalLayout {
     table := SelectableTableView {
         visible: root.visible;
         inspect_only: true;
-        columns: FolderMirrorState.hash_matching ? [
+        columns: FolderMirrorState.show_hashes ? [
             Translations.folder_mirror_action_column_text,
             Translations.folder_mirror_source_column_text,
             Translations.folder_mirror_destination_column_text,
@@ -17,7 +17,7 @@ export component FolderMirrorResults inherits VerticalLayout {
             Translations.folder_mirror_source_column_text,
             Translations.folder_mirror_destination_column_text,
         ];
-        column_sizes: [145px, max(240px, (root.width - 185px) / 2), max(240px, (root.width - 185px) / 2), FolderMirrorState.hash_matching ? 215px : 0px];
+        column_sizes: [145px, max(240px, (root.width - 185px) / 2), max(240px, (root.width - 185px) / 2), FolderMirrorState.show_hashes ? 215px : 0px];
         values: FolderMirrorState.preview_rows;
         sort_available: !FolderMirrorState.busy;
         vertical-stretch: 1;

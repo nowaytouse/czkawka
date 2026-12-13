@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use czkawka_core::tools::duplicate::blake3_digest;
 
-use super::{EntryStamp, Plan, PlannedMove, at, invalid};
+use super::{EntryStamp, MirrorMode, Plan, PlannedMove, at, invalid};
 
 impl Plan {
     pub(super) fn match_renamed_files(&mut self) -> io::Result<()> {
@@ -106,42 +106,57 @@ fn fingerprint_group(
     for relative in candidates {
         let path = root.join(&relative);
         let stamp = stamps.get(&relative).ok_or_else(|| invalid(&path, "Hash candidate is absent from the scan"))?;
-        let digest = fingerprint(&path, stamp)?;
+        let digest = fingerprint(&path, stamp, MirrorMode::Content)?;
         hashes.insert(relative.clone(), digest.clone());
         groups.entry(digest).or_default().push(relative);
     }
     Ok(groups)
 }
 
-fn fingerprint(path: &Path, expected: &EntryStamp) -> io::Result<String> {
+pub(in crate::folder_mirror) fn fingerprint(path: &Path, expected: &EntryStamp, mode: MirrorMode) -> io::Result<String> {
     let file = at(path, open_for_hash(path))?;
-    if &handle_stamp(path, &file)? != expected {
+    if &content_stamp(path, &file, mode)? != expected {
         return Err(invalid(path, "File changed before hashing"));
     }
 
     let mut reader = (&file).take(expected.len);
     let digest = at(path, blake3_digest(&mut reader))?;
-    if reader.limit() != 0 || &handle_stamp(path, &file)? != expected || &EntryStamp::read(path)? != expected {
+    if reader.limit() != 0 || &content_stamp(path, &file, mode)? != expected || &EntryStamp::read(path)? != expected {
         return Err(invalid(path, "File changed while hashing"));
     }
     Ok(digest)
 }
 
-pub(super) fn handle_stamp(path: &Path, file: &File) -> io::Result<EntryStamp> {
+pub(in crate::folder_mirror) fn content_stamp(path: &Path, file: &File, mode: MirrorMode) -> io::Result<EntryStamp> {
+    #[cfg(target_os = "macos")]
+    if mode == MirrorMode::Replica {
+        use rustix::io::Errno;
+        match rustix::fs::fgetxattr(file, "com.apple.ResourceFork", &mut [0_u8; 1]) {
+            Ok(0) | Err(Errno::NOATTR) => {}
+            Ok(_) | Err(Errno::RANGE) => return Err(invalid(path, "Nonempty macOS resource forks are unsupported in replica mode")),
+            Err(error) => return at(path, Err(io::Error::from(error))),
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = mode;
+    handle_stamp(path, file)
+}
+
+pub(in crate::folder_mirror) fn handle_stamp(path: &Path, file: &File) -> io::Result<EntryStamp> {
     #[cfg(windows)]
-    let (metadata, device, inode) = super::windows_handle_metadata(path, file)?;
+    let (metadata, device, inode, links) = super::windows_handle_metadata(path, file)?;
     #[cfg(not(windows))]
     let metadata = at(path, file.metadata())?;
     EntryStamp::from_metadata(
         path,
         &metadata,
         #[cfg(windows)]
-        (device, inode),
+        (device, inode, links),
     )
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
-pub(super) fn open_for_hash(path: &Path) -> io::Result<File> {
+pub(in crate::folder_mirror) fn open_for_hash(path: &Path) -> io::Result<File> {
     use rustix::fs::{Mode, OFlags, openat};
 
     let (parent, name) = super::super::execute::open_parent(path)?;
@@ -150,7 +165,7 @@ pub(super) fn open_for_hash(path: &Path) -> io::Result<File> {
 }
 
 #[cfg(windows)]
-pub(super) fn open_for_hash(path: &Path) -> io::Result<File> {
+pub(in crate::folder_mirror) fn open_for_hash(path: &Path) -> io::Result<File> {
     use std::os::windows::fs::OpenOptionsExt;
 
     use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT;
@@ -159,6 +174,6 @@ pub(super) fn open_for_hash(path: &Path) -> io::Result<File> {
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
-pub(super) fn open_for_hash(_path: &Path) -> io::Result<File> {
+pub(in crate::folder_mirror) fn open_for_hash(_path: &Path) -> io::Result<File> {
     Err(io::Error::new(io::ErrorKind::Unsupported, "Secure mirror hashing is unavailable"))
 }

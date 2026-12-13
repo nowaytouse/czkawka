@@ -225,7 +225,7 @@ impl BrokenFiles {
     fn check_broken_svg(mut file_entry: BrokenEntry) -> Option<BrokenEntry> {
         match std::fs::read(&file_entry.path) {
             Ok(data) => {
-                let error = match usvg::Tree::from_data(&data, &usvg::Options::default()) {
+                let error = match usvg::Tree::from_data(&data, &usvg::Options::default(), &usvg::Resolvers::default()) {
                     Err(e) => Some(normalize_error_string(&format!("{e:?}"))),
                     Ok(_) => None,
                 };

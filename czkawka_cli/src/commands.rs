@@ -386,11 +386,17 @@ pub struct SimilarImagesArgs {
         short = 's',
         long,
         default_value = "5",
-        value_parser = clap::value_parser!(u32).range(0..=40),
-        help = "Maximum difference between images (0-40)",
-        long_help = "Maximum difference between images to be considered as similar (0-40). Lower values mean more strict matching. For hash_size 8, values up to 10 are recommended, for hash_size 16 up to 20 are recommended."
+        value_parser = clap::value_parser!(u32).range(0..=6400),
+        help = "Maximum perceptual hash distance in bits (0-6400)",
+        long_help = "Maximum Hamming distance in bits. Zero requires equal perceptual hashes. Use --exact-pixels to compare full-resolution decoded samples. Larger distances are intended for larger hashes."
     )]
     pub max_difference: u32,
+    #[clap(
+        long,
+        conflicts_with = "ignore_same_resolution",
+        help = "Match full-resolution pixels and orientation in JPEG, still PNG/WebP, BMP and QOI, ignoring descriptive metadata"
+    )]
+    pub exact_pixels: bool,
     #[clap(flatten)]
     pub delete_method: DMethod,
     #[clap(flatten)]
@@ -422,10 +428,10 @@ pub struct SimilarImagesArgs {
         long,
         default_value = "16",
         value_parser = parse_image_hash_size,
-        help = "Hash size (8, 16, 32, 64)",
-        long_help = "Size of the perceptual hash. Larger values provide more detailed comparison but require higher max_difference values. 8 is fastest and least detailed, 64 is slowest but most detailed. Recommended: 8 or 16 for typical use."
+        help = "Hash side length (powers of two from 8 through 8192)",
+        long_help = "Side length of the square perceptual hash. Larger sizes increase memory and computation quadratically. The default is 16."
     )]
-    pub hash_size: u8,
+    pub hash_size: u16,
     #[clap(
         long,
         default_value = "off",
@@ -576,17 +582,19 @@ pub struct SimilarVideosArgs {
         long,
         value_parser = parse_tolerance,
         default_value = "10",
-        help = "Video maximum difference (allowed values <0,20>)",
-        long_help = "Maximum difference between video frames, bigger value means that videos can looks more and more different (allowed values <0,20>)"
+        help = "Video maximum difference (0-20, decimals accepted)",
+        long_help = "Maximum difference between sampled visual hashes, from 0 to 20. Decimal values allow finer matching, for example 0.25."
     )]
-    pub tolerance: i32,
+    pub tolerance: f64,
+    #[clap(long, conflicts_with_all = ["check_audio_content", "ignore_same_resolution"], help = "Match all encoded stream packets, timing and stream parameters, ignoring container tags and chapters")]
+    pub exact_packets: bool,
     #[clap(
         short = 'U',
         long,
         default_value_t = DEFAULT_SKIP_FORWARD_AMOUNT,
         value_parser = parse_skip_forward_amount,
-        help = "Skip forward amount in seconds (allowed values: 0-300, default: 15)",
-        long_help = "Amount of seconds to skip forward in video. Allowed values are from 0 to 300. 0 means that no skipping will be done. Default is 15."
+        help = "Skip forward amount in seconds (allowed values: 0-3600, default: 15)",
+        long_help = "Amount of seconds to skip forward in video. Allowed values are from 0 to 3600. 0 means that no skipping will be done. Default is 15."
     )]
     pub skip_forward_amount: u32,
     #[clap(
@@ -602,8 +610,8 @@ pub struct SimilarVideosArgs {
         long,
         default_value_t = DEFAULT_WINDOW_COUNT,
         value_parser = parse_window_count,
-        help = "Number of temporal windows per video (1-20)",
-        long_help = "How many temporal windows are sampled per video when building the signature. More windows = more accurate matches, but slower scans. Allowed range: 1-20."
+        help = "Number of temporal windows per video (1-32)",
+        long_help = "How many temporal windows are sampled per video when building the signature. More windows = more accurate matches, but slower scans. Allowed range: 1-32."
     )]
     pub window_count: u32,
     #[clap(

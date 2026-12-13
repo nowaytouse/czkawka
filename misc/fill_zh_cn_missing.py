@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import argparse
 import pathlib
 import sys
 
@@ -199,7 +200,9 @@ PROTECTED_PATH_ZH_CN = {
 }
 
 
-def merge_zh_cn(i18n_root: pathlib.Path, project: str, extra: dict[str, str]) -> int:
+def merge_zh_cn(
+    i18n_root: pathlib.Path, project: str, extra: dict[str, str], import_dir: pathlib.Path | None = None
+) -> int:
     en_file = i18n_root / "en" / f"{project}.ftl"
     zh_file = i18n_root / "zh-CN" / f"{project}.ftl"
     if not en_file.is_file() or not zh_file.is_file():
@@ -207,6 +210,8 @@ def merge_zh_cn(i18n_root: pathlib.Path, project: str, extra: dict[str, str]) ->
 
     en_entries = parse_ftl_file(en_file)
     zh_entries = parse_ftl_file(zh_file)
+    if import_dir is not None:
+        zh_entries.update(parse_ftl_file(import_dir / f"{project}.ftl"))
     zh_entries.update({key: text for key, text in PROTECTED_PATH_ZH_CN.get(project, {}).items() if key in en_entries})
     added = 0
 
@@ -217,8 +222,9 @@ def merge_zh_cn(i18n_root: pathlib.Path, project: str, extra: dict[str, str]) ->
             zh_entries[key] = extra[key]
             added += 1
         else:
-            print(f"  {project}: no zh-CN translation for {key!r}, skipping", file=sys.stderr)
+            raise SystemExit(f"{project}: missing Simplified Chinese translation for {key!r}")
 
+    fix_trailing_dots(en_entries, zh_entries)
     ordered = {k: zh_entries[k] for k in en_entries if k in zh_entries}
     for k, v in zh_entries.items():
         if k not in ordered:
@@ -226,43 +232,33 @@ def merge_zh_cn(i18n_root: pathlib.Path, project: str, extra: dict[str, str]) ->
 
     zh_file.write_text(serialize_ftl_entries(ordered) + "\n", encoding="utf-8")
 
-    # Match Fluent trailing '.' convention used by validate_translations.py
-    zh_entries = parse_ftl_file(zh_file)
-    fix_trailing_dots(en_entries, zh_entries)
-    ordered2 = {k: zh_entries[k] for k in en_entries if k in zh_entries}
-    for k, v in zh_entries.items():
-        if k not in ordered2:
-            ordered2[k] = v
-    zh_file.write_text(serialize_ftl_entries(ordered2) + "\n", encoding="utf-8")
-
     return added
 
 
 def fix_trailing_dots(en_entries: dict[str, str], zh_entries: dict[str, str]) -> None:
-    for key in zh_entries:
-        if key not in en_entries:
+    for key, value in zh_entries.items():
+        source = en_entries.get(key)
+        if source is None:
             continue
-        base_value = en_entries[key]
-        translated_value = zh_entries[key]
-        if base_value.strip().endswith(".") and not translated_value.strip().endswith("."):
-            s = translated_value.rstrip()
-            if s.endswith("。"):
-                s = s[:-1] + "."
-            elif not s.endswith("."):
-                s += "."
-            zh_entries[key] = s
-        elif not base_value.strip().endswith(".") and translated_value.strip().endswith("."):
-            zh_entries[key] = translated_value.rstrip()[:-1]
+        text = value.rstrip()
+        if source.rstrip().endswith(".") and not text.endswith("..."):
+            zh_entries[key] = text.removesuffix(".").removesuffix("。") + "。"
+        elif not source.rstrip().endswith(".") and text.endswith((".", "。")):
+            zh_entries[key] = text[:-1]
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--import-dir",
+        type=pathlib.Path,
+        help="Merge a Crowdin zh-CN folder while retaining local translations absent from the archive",
+    )
+    args = parser.parse_args()
     root = pathlib.Path(__file__).resolve().parent.parent
-    added = merge_zh_cn(root / "krokiet/i18n", "krokiet", KROKIET_ZH_CN)
-    print(f"krokiet: added {added} zh-CN keys")
-    core_added = merge_zh_cn(root / "czkawka_core/i18n", "czkawka_core", CORE_ZH_CN)
-    print(f"czkawka_core: added {core_added} zh-CN keys")
-    if added + core_added == 0:
-        print("Nothing to add.")
+    for project, extra in (("czkawka_core", CORE_ZH_CN), ("krokiet", KROKIET_ZH_CN), ("cedinia", {})):
+        added = merge_zh_cn(root / project / "i18n", project, extra, args.import_dir)
+        print(f"{project}: added {added} zh-CN keys")
 
 
 if __name__ == "__main__":

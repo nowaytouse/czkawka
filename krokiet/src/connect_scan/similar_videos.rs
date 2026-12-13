@@ -21,7 +21,7 @@ pub(crate) fn scan_similar_videos(a: Weak<MainWindow>, sd: ScanData) {
     thread::Builder::new()
         .stack_size(DEFAULT_THREAD_SIZE)
         .spawn(move || {
-            let params = SimilarVideosParameters::new(
+            let mut params = SimilarVideosParameters::new(
                 sd.custom_settings.similar_videos_sub_similarity,
                 sd.custom_settings.similar_videos_sub_ignore_same_size,
                 sd.custom_settings.similar_videos_sub_ignore_same_resolution,
@@ -42,6 +42,7 @@ pub(crate) fn scan_similar_videos(a: Weak<MainWindow>, sd: ScanData) {
                 sd.custom_settings.similar_videos_audio_length_ratio as f64,
                 sd.custom_settings.similar_videos_audio_min_duration_seconds,
             );
+            params.exact_packets = sd.custom_settings.similar_videos_exact_packets;
             let mut tool = SimilarVideos::new(params);
             set_common_settings(&mut tool, &sd.custom_settings, &sd.stop_flag);
 
@@ -101,7 +102,11 @@ fn write_similar_videos_results(
         if !stopped_search && sd.basic_settings.play_audio_on_scan_completion {
             sd.audio_player.play_scan_completed();
         }
-        let result_message = flk!("rust_found_similar_videos", items_found = items_found, groups = groups, time = scanning_time_str);
+        let result_message = if sd.custom_settings.similar_videos_exact_packets {
+            flk!("rust_found_exact_video_packets", items_found = items_found, groups = groups, time = scanning_time_str)
+        } else {
+            flk!("rust_found_similar_videos", items_found = items_found, groups = groups, time = scanning_time_str)
+        };
         if !stopped_search && sd.basic_settings.show_notification_on_scan_completion {
             crate::notification_manager::send_scan_completed_notification("Similar Videos", &result_message);
         }

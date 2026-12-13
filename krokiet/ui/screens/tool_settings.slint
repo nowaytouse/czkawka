@@ -1,4 +1,4 @@
-import { Button, CheckBox, ComboBox, LineEdit, ScrollView, Slider } from "std-widgets.slint";
+import { Button, CheckBox, ComboBox, LineEdit, ScrollView, Slider, SpinBox } from "std-widgets.slint";
 import { ActiveTab } from "../globals/common.slint";
 import { DiskUsageState } from "../globals/disk_usage_state.slint";
 import { Settings } from "../globals/settings.slint";
@@ -66,6 +66,7 @@ component LabelText inherits Text {
 component SliderWrapper inherits HorizontalLayout {
     in-out property <float> maximum;
     in-out property <float> minimum: 0;
+    in property <float> step: 1;
     in-out property <float> value;
     in-out property <string> text;
     in-out property <string> end_text;
@@ -81,6 +82,7 @@ component SliderWrapper inherits HorizontalLayout {
 
     Slider {
         min-width: 30px;
+        step: root.step;
         minimum <=> root.minimum;
         maximum <=> root.maximum;
         value <=> root.value;
@@ -130,28 +132,38 @@ export component ToolSettings inherits ScrollView {
                 hint_width: root.hint_width;
             }
 
-            ComboBoxWrapper {
+            CheckBoxWrapper {
+                text: Translations.subsettings_images_exact_pixels_text;
+                checked <=> Settings.similar_images_exact_pixels;
+            }
+
+            if Settings.similar_images_exact_pixels: HintText {
+                width: root.hint_width;
+                hint_text: Translations.subsettings_images_exact_pixels_hint_text;
+            }
+
+            if !Settings.similar_images_exact_pixels: ComboBoxWrapper {
                 text: Translations.subsettings_images_hash_size_text;
                 model: Settings.similar_images_sub_available_hash_size;
                 current_index <=> Settings.similar_images_sub_hash_size_index;
                 current_value <=> Settings.similar_images_sub_hash_size_value;
             }
 
-            ComboBoxWrapper {
+            if !Settings.similar_images_exact_pixels: ComboBoxWrapper {
                 text: Translations.subsettings_images_resize_algorithm_text;
                 model: Settings.similar_images_sub_available_resize_algorithm;
                 current_index <=> Settings.similar_images_sub_resize_algorithm_index;
                 current_value <=> Settings.similar_images_sub_resize_algorithm_value;
             }
 
-            ComboBoxWrapper {
+            if !Settings.similar_images_exact_pixels: ComboBoxWrapper {
                 text: Translations.subsettings_images_duplicates_hash_type_text;
                 model: Settings.similar_images_sub_available_hash_type;
                 current_index <=> Settings.similar_images_sub_hash_alg_index;
                 current_value <=> Settings.similar_images_sub_hash_alg_value;
             }
 
-            ComboBoxWrapper {
+            if !Settings.similar_images_exact_pixels: ComboBoxWrapper {
                 text: Translations.subsettings_images_geometric_invariance_text;
                 model: Settings.similar_images_sub_available_geometric_invariance;
                 current_index <=> Settings.similar_images_sub_geometric_invariance_index;
@@ -168,12 +180,18 @@ export component ToolSettings inherits ScrollView {
                 hint_width: root.hint_width;
             }
 
-            SliderWrapper {
-                text: Translations.subsettings_images_max_difference_text;
-                end_text: "(" + round(Settings.similar_images_sub_current_similarity) + "/" + round(Settings.similar_images_sub_max_similarity) + ")";
-                max_end_text: "(" + round(Settings.similar_images_sub_max_similarity) + "/" + round(Settings.similar_images_sub_max_similarity) + ")";
-                maximum <=> Settings.similar_images_sub_max_similarity;
-                value <=> Settings.similar_images_sub_current_similarity;
+            if !Settings.similar_images_exact_pixels: HorizontalLayout {
+                spacing: 5px;
+                Text {
+                    text: Translations.subsettings_images_max_difference_text + " (0-" + Settings.similar_images_sub_max_similarity + ")";
+                    vertical-alignment: center;
+                    font-size: FontSizes.normal;
+                }
+                SpinBox {
+                    minimum: 0;
+                    maximum: Settings.similar_images_sub_max_similarity;
+                    value <=> Settings.similar_images_sub_current_similarity;
+                }
             }
 
             CheckBoxWrapper {
@@ -220,15 +238,16 @@ export component ToolSettings inherits ScrollView {
             }
 
             if Settings.similar_images_sub_size_ratio_enabled && !Settings.similar_images_sub_only_same_size: SliderWrapper {
+                step: 0.01;
                 text: Translations.subsettings_images_max_size_ratio_text;
-                end_text: round(Settings.similar_images_sub_size_ratio) + "x";
+                end_text: (round(Settings.similar_images_sub_size_ratio * 100) / 100) + "x";
                 max_end_text: round(Settings.similar_images_sub_size_ratio_max) + "x";
                 maximum <=> Settings.similar_images_sub_size_ratio_max;
                 minimum <=> Settings.similar_images_sub_size_ratio_min;
                 value <=> Settings.similar_images_sub_size_ratio;
             }
 
-            CheckBoxWrapper {
+            if !Settings.similar_images_exact_pixels: CheckBoxWrapper {
                 text: Translations.subsettings_images_ignore_same_resolution_text;
                 checked <=> Settings.similar_images_sub_ignore_same_resolution;
             }
@@ -334,11 +353,23 @@ export component ToolSettings inherits ScrollView {
             }
 
             CheckBoxWrapper {
+                text: Translations.subsettings_videos_exact_packets_text;
+                checked <=> Settings.similar_videos_exact_packets;
+                enabled: !Settings.similar_videos_audio_check_content;
+            }
+
+            if Settings.similar_videos_exact_packets: HintText {
+                width: root.hint_width;
+                hint_text: Translations.subsettings_videos_exact_packets_hint_text;
+            }
+
+            CheckBoxWrapper {
+                enabled: !Settings.similar_videos_exact_packets;
                 text: Translations.subsettings_videos_audio_check_content_text;
                 checked <=> Settings.similar_videos_audio_check_content;
             }
 
-            if !Settings.similar_videos_audio_check_content: VerticalLayout {
+            if !Settings.similar_videos_audio_check_content && !Settings.similar_videos_exact_packets: VerticalLayout {
                 spacing: 5px;
 
                 HorizontalLayout {
@@ -409,16 +440,18 @@ export component ToolSettings inherits ScrollView {
                     spacing: 5px;
 
                     SliderWrapper {
+                        step: 0.01;
                         text: Translations.subsettings_videos_max_difference_text;
-                        end_text: "(" + round(Settings.similar_videos_sub_current_similarity) + "/" + round(Settings.similar_videos_sub_max_similarity) + ")";
+                        end_text: "(" + (round(Settings.similar_videos_sub_current_similarity * 100) / 100) + "/" + round(Settings.similar_videos_sub_max_similarity) + ")";
                         max_end_text: "(" + round(Settings.similar_videos_sub_max_similarity) + "/" + round(Settings.similar_videos_sub_max_similarity) + ")";
                         maximum <=> Settings.similar_videos_sub_max_similarity;
                         value <=> Settings.similar_videos_sub_current_similarity;
                     }
 
                     SliderWrapper {
+                        step: 0.1;
                         text: Translations.subsettings_videos_duration_tolerance_pct_text;
-                        end_text: "(" + round(Settings.similar_videos_duration_tolerance_pct) + "%)";
+                        end_text: "(" + (round(Settings.similar_videos_duration_tolerance_pct * 10) / 10) + "%)";
                         max_end_text: "(" + round(Settings.similar_videos_duration_tolerance_pct_max) + "%)";
                         maximum <=> Settings.similar_videos_duration_tolerance_pct_max;
                         minimum <=> Settings.similar_videos_duration_tolerance_pct_min;
@@ -426,6 +459,7 @@ export component ToolSettings inherits ScrollView {
                     }
 
                     SliderWrapper {
+                        step: 0.01;
                         text: Translations.subsettings_videos_min_matching_windows_text;
                         end_text: "(" + Math.round(Settings.similar_videos_min_matching_windows * 100) + "%)";
                         max_end_text: "(" + Math.round(Settings.similar_videos_min_matching_windows_max * 100) + "%)";
@@ -435,6 +469,7 @@ export component ToolSettings inherits ScrollView {
                     }
 
                     SliderWrapper {
+                        step: 0.01;
                         text: Translations.subsettings_videos_subclip_min_match_text;
                         end_text: "(" + Math.round(Settings.similar_videos_subclip_min_match * 100) + "%)";
                         max_end_text: "(" + Math.round(Settings.similar_videos_subclip_min_match_max * 100) + "%)";
@@ -454,6 +489,11 @@ export component ToolSettings inherits ScrollView {
                     text: Translations.subsettings_videos_ignore_same_resolution_text;
                     checked <=> Settings.similar_videos_sub_ignore_same_resolution;
                 }
+            }
+
+            if Settings.similar_videos_exact_packets: CheckBoxWrapper {
+                text: Translations.subsettings_videos_ignore_same_size_text;
+                checked <=> Settings.similar_videos_sub_ignore_same_size;
             }
 
             if Settings.similar_videos_audio_check_content: VerticalLayout {

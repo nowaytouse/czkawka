@@ -21,7 +21,7 @@ use crate::common::progress_data::{ProgressData, SimilarImagesStage, ToolStage};
 use crate::common::progress_stop_handler::{check_if_stop_received, prepare_thread_handler_common};
 use crate::common::tool_data::{CommonData, CommonToolData};
 use crate::flc;
-use crate::tools::similar_images::{GeometricInvariance, Hamming, ImHash, ImagesEntry, SIMILAR_VALUES, SimilarImages, SimilarImagesParameters, SimilarityPreset};
+use crate::tools::similar_images::{GeometricInvariance, HASH_SIZES, Hamming, ImHash, ImagesEntry, SIMILAR_VALUES, SimilarImages, SimilarImagesParameters, SimilarityPreset};
 
 impl SimilarImages {
     pub fn new(params: SimilarImagesParameters) -> Self {
@@ -128,7 +128,12 @@ impl SimilarImages {
             return WorkContinueStatus::Continue;
         }
 
-        let (loaded_hash_map, records_already_cached, non_cached_files_to_check) = self.hash_images_load_cache();
+        // Same-size edits within the cached timestamp resolution must still be seen by an exact scan.
+        let (loaded_hash_map, records_already_cached, non_cached_files_to_check) = if self.params.exact_pixels {
+            (BTreeMap::new(), BTreeMap::new(), mem::take(&mut self.images_to_check))
+        } else {
+            self.hash_images_load_cache()
+        };
 
         let progress_handler = prepare_thread_handler_common(
             progress_sender,
@@ -164,7 +169,9 @@ impl SimilarImages {
 
         vec_file_entry.extend(records_already_cached.into_values());
 
-        self.save_to_cache(&vec_file_entry, loaded_hash_map);
+        if !self.params.exact_pixels {
+            self.save_to_cache(&vec_file_entry, loaded_hash_map);
+        }
 
         // All valid entries are used to create bktree used to check for hash similarity
         for file_entry in vec_file_entry {
@@ -180,6 +187,13 @@ impl SimilarImages {
     }
 
     fn collect_image_file_entry(&self, mut file_entry: ImagesEntry) -> Result<ImagesEntry, String> {
+        if self.params.exact_pixels {
+            let (width, height, digest) = super::exact_pixels::fingerprint(&file_entry.path).map_err(|e| format!("{}: {e}", file_entry.path.display()))?;
+            file_entry.width = width;
+            file_entry.height = height;
+            file_entry.hashes = vec![digest];
+            return Ok(file_entry);
+        }
         let img = get_dynamic_image_from_path(&file_entry.path.to_string_lossy(), None)?.image;
 
         let dimensions = img.dimensions();
@@ -205,11 +219,11 @@ impl SimilarImages {
         let entry_for_map = ImagesEntry { hashes: Vec::new(), ..file_entry };
 
         for hash in hashes {
-            if !Self::is_hash_valid(&hash) {
+            if !self.params.exact_pixels && !Self::is_hash_valid(&hash) {
                 continue;
             }
             let vec_entry = self.image_hashes.entry(hash).or_default();
-            if vec_entry.iter().any(|entry| entry.path == entry_for_map.path) {
+            if !self.params.exact_pixels && vec_entry.iter().any(|entry| entry.path == entry_for_map.path) {
                 continue;
             }
             vec_entry.push(entry_for_map.clone());
@@ -500,7 +514,7 @@ impl SimilarImages {
             return WorkContinueStatus::Continue;
         }
 
-        let tolerance = self.get_params().max_difference;
+        let tolerance = if self.params.exact_pixels { 0 } else { self.params.max_difference };
 
         // Results
         let mut collected_similar_images: IndexMap<ImHash, Vec<ImagesEntry>> = Default::default();
@@ -521,11 +535,15 @@ impl SimilarImages {
 
         // Info about hashes is not needed anymore, so we drop this info
         self.similar_vectors = collected_similar_images.into_values().collect();
-        self.merge_overlapping_groups();
+        if !self.params.exact_pixels {
+            self.merge_overlapping_groups();
+        }
         Self::verify_duplicated_items(&self.similar_vectors);
 
         self.exclude_items_with_same_size();
-        self.exclude_items_with_same_resolution();
+        if !self.params.exact_pixels {
+            self.exclude_items_with_same_resolution();
+        }
 
         self.remove_multiple_records_from_reference_folders();
 
@@ -779,21 +797,18 @@ fn is_in_reference_folder(reference_directories: &[PathBuf], path: &Path) -> boo
     reference_directories.iter().any(|e| path.starts_with(e))
 }
 
+/// Describe the comparison actually used, including the Hamming distance for perceptual matches.
+pub fn describe_image_match(difference: u32, hash_size: u16, exact_pixels: bool) -> String {
+    if exact_pixels {
+        flc!("core_similarity_equal_pixels")
+    } else {
+        format!("{} ({difference})", get_string_from_similarity(difference, hash_size))
+    }
+}
+
 #[expect(clippy::indexing_slicing)] // Because hash size is validated before
 pub fn get_string_from_similarity(similarity: u32, hash_size: u16) -> String {
-    let index_preset = match hash_size {
-        8 => 0,
-        16 => 1,
-        32 => 2,
-        64 => 3,
-        256 => 4,
-        512 => 5,
-        1024 => 6,
-        2048 => 7,
-        4096 => 8,
-        8192 => 9,
-        _ => panic!("Invalid hash size {hash_size} (caller is responsible for validating this)"),
-    };
+    let index_preset = HASH_SIZES.iter().position(|size| *size == hash_size).expect("Caller must supply a supported hash size");
 
     if similarity == 0 {
         flc!("core_similarity_original")
@@ -807,29 +822,15 @@ pub fn get_string_from_similarity(similarity: u32, hash_size: u16) -> String {
         flc!("core_similarity_small")
     } else if similarity <= SIMILAR_VALUES[index_preset][4] {
         flc!("core_similarity_very_small")
-    } else if similarity <= SIMILAR_VALUES[index_preset][5] {
-        flc!("core_similarity_minimal")
     } else {
-        panic!("Invalid similarity value {similarity} for hash size {hash_size} (index {index_preset}) (caller is responsible for validating this)");
+        flc!("core_similarity_minimal")
     }
 }
 
 #[expect(clippy::indexing_slicing)] // Because hash size is validated before
 pub fn return_similarity_from_similarity_preset(similarity_preset: SimilarityPreset, hash_size: impl Into<u16>) -> u32 {
     let hash_size = hash_size.into();
-    let index_preset = match hash_size {
-        8 => 0,
-        16 => 1,
-        32 => 2,
-        64 => 3,
-        256 => 4,
-        512 => 5,
-        1024 => 6,
-        2048 => 7,
-        4096 => 8,
-        8192 => 9,
-        _ => panic!("Invalid hash size {hash_size} (caller is responsible for validating this)"),
-    };
+    let index_preset = HASH_SIZES.iter().position(|size| *size == hash_size).expect("Caller must supply a supported hash size");
     match similarity_preset {
         SimilarityPreset::Original => 0,
         SimilarityPreset::VeryHigh => SIMILAR_VALUES[index_preset][0],
@@ -960,6 +961,7 @@ mod tests {
 
     fn get_default_parameters() -> SimilarImagesParameters {
         SimilarImagesParameters {
+            exact_pixels: false,
             hash_alg: HashAlg::Gradient,
             hash_size: 8,
             max_difference: 0,

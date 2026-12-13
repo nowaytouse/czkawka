@@ -1,40 +1,57 @@
 mod execute;
 mod plan;
 
+use std::collections::HashSet;
 use std::io;
 use std::path::{Path, PathBuf};
 
-pub(crate) use plan::Plan;
+pub(crate) use plan::{MirrorMode, Plan};
 use slint::{ModelRc, SharedString, VecModel};
 
 use crate::{SingleMainListModel, flk};
 
-pub(crate) fn preview(a: &Path, b: &Path, archive: Option<&Path>, match_by_hash: bool) -> io::Result<Plan> {
-    let plan = plan::build_plan_for(a, b, archive, match_by_hash)?;
-    execute::check_volume(&plan)?;
+pub(crate) fn preview(a: &Path, b: &Path, archive: Option<&Path>, mode: MirrorMode, references: &[PathBuf]) -> io::Result<Plan> {
+    let plan = plan::build_plan_in_mode(a, b, archive, mode)?;
+    with_protection(|protected| execute::check_safety(&plan, references, protected))?;
     Ok(plan)
 }
 
 pub(crate) fn apply(plan: &Plan, reference_dirs: &[PathBuf]) -> io::Result<Report> {
+    with_protection(|protected| execute::apply(plan, reference_dirs, protected))
+}
+
+fn with_protection<T>(action: impl FnOnce(&HashSet<PathBuf>) -> io::Result<T>) -> io::Result<T> {
     let protected = crate::file_protection::PROTECTED_FILES
         .lock()
         .map_err(|_| io::Error::other("File protection is unavailable"))?;
     if let Some(error) = protected.storage_error() {
         return Err(io::Error::other(format!("File protection is unavailable: {error}")));
     }
-    execute::apply(plan, reference_dirs, &protected.files)
+    action(&protected.files)
 }
 
 impl Plan {
-    pub(crate) fn matches_options(&self, content_matching: bool, grouped_trash: bool) -> bool {
-        self.match_by_hash == content_matching && self.grouped_trash == grouped_trash
+    pub(crate) fn matches_options(&self, mode: MirrorMode, grouped_trash: bool) -> bool {
+        self.mode == mode && self.grouped_trash == grouped_trash
     }
 
     pub(crate) fn has_changes(&self) -> bool {
-        !(self.move_files.is_empty() && self.archive_files.is_empty() && self.create_dirs.is_empty() && self.archive_dirs.is_empty())
+        !(self.move_files.is_empty() && self.archive_files.is_empty() && self.create_dirs.is_empty() && self.archive_dirs.is_empty() && self.copy_files.is_empty())
     }
 
     pub(crate) fn summary(&self) -> String {
+        if self.mode == MirrorMode::Replica {
+            let missing = self.b_entries.keys().filter(|path| !self.a_entries.contains_key(*path)).count();
+            let extras = self.a_entries.keys().filter(|path| !self.b_entries.contains_key(*path)).count();
+            let changed = self.archive_files.len() + self.archive_dirs.len() - extras;
+            return flk!(
+                "folder_mirror_replica_summary",
+                missing = missing,
+                changed = changed,
+                extras = extras,
+                kept = self.unchanged
+            );
+        }
         flk!(
             "folder_mirror_summary",
             kept = self.unchanged,
@@ -49,6 +66,16 @@ impl Plan {
 
     pub(crate) fn preview_rows(&self) -> Vec<[SharedString; 6]> {
         let mut rows = Vec::new();
+        let copy = flk!("folder_mirror_replica_copy");
+        let replace = flk!("folder_mirror_replica_replace");
+        rows.extend(self.copy_files.iter().map(|path| {
+            self.preview_row(
+                if self.a_entries.contains_key(path) { &replace } else { &copy },
+                Some(&self.b.join(path)),
+                Some(&self.a.join(path)),
+                self.template_hashes.get(path),
+            )
+        }));
         let move_file = flk!("folder_mirror_move_file");
         let move_content = flk!("organize_move_content");
         rows.extend(self.move_files.iter().map(|item| {
@@ -67,9 +94,15 @@ impl Plan {
         } else {
             (flk!("folder_mirror_archive_file"), flk!("folder_mirror_archive_folder"))
         };
+        let preserve_replaced = flk!("folder_mirror_replica_preserve");
         for (action, paths) in [(file_action, &self.archive_files), (folder_action, &self.archive_dirs)] {
             rows.extend(paths.iter().map(|path| {
-                let mut row = self.preview_row(&action, Some(&self.a.join(path)), None, None);
+                let label = if self.mode == MirrorMode::Replica && self.b_entries.contains_key(path) {
+                    &preserve_replaced
+                } else {
+                    &action
+                };
+                let mut row = self.preview_row(label, Some(&self.a.join(path)), None, self.source_hashes.get(path));
                 if self.grouped_trash {
                     let label = flk!("organize_trash_destination", path = path.display().to_string());
                     row[2] = label.as_str().into();
@@ -140,6 +173,7 @@ pub(crate) fn preview_model(rows: Vec<[SharedString; 6]>) -> ModelRc<SingleMainL
 }
 
 pub(crate) struct Report {
+    replica_verified: bool,
     archive: PathBuf,
     trash_batch: Option<String>,
     completed: usize,
@@ -149,13 +183,17 @@ pub(crate) struct Report {
 
 impl Report {
     pub(crate) fn summary(&self) -> String {
-        let report = flk!(
-            "folder_mirror_report",
-            completed = self.completed,
-            archive = self.archive.display().to_string(),
-            missing = self.missing,
-            unresolved = self.unresolved,
-        );
+        let report = if self.replica_verified {
+            flk!("folder_mirror_replica_report", completed = self.completed, archive = self.archive.display().to_string())
+        } else {
+            flk!(
+                "folder_mirror_report",
+                completed = self.completed,
+                archive = self.archive.display().to_string(),
+                missing = self.missing,
+                unresolved = self.unresolved,
+            )
+        };
         match &self.trash_batch {
             Some(batch) => format!("{} {report}", flk!("organize_trashed_batch", batch = batch.clone())),
             None => report,

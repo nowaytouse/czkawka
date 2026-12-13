@@ -144,7 +144,7 @@ impl SimilarVideos {
         file_entry
     }
 
-    fn read_video_properties(mut file_entry: VideosEntry) -> VideosEntry {
+    pub(super) fn read_video_properties(mut file_entry: VideosEntry) -> VideosEntry {
         match VideoMetadata::from_path(&file_entry.path) {
             Ok(metadata) => {
                 file_entry.fps = metadata.fps;
@@ -169,6 +169,9 @@ impl SimilarVideos {
             return WorkContinueStatus::Continue;
         }
 
+        if self.params.exact_packets {
+            return self.group_exact_packets(stop_flag, progress_sender);
+        }
         let (loaded_hash_map, records_already_cached, non_cached_files_to_check) = self.load_cache_at_start();
 
         let mode = if self.params.check_audio_content {
@@ -238,7 +241,7 @@ impl SimilarVideos {
         if stopped { WorkContinueStatus::Stop } else { WorkContinueStatus::Continue }
     }
 
-    fn count_groups(&mut self) {
+    pub(super) fn count_groups(&mut self) {
         if self.common_data.use_reference_folders {
             for (_fe, vector) in &self.similar_referenced_vectors {
                 self.information.number_of_duplicates += vector.len();
@@ -383,7 +386,7 @@ impl SimilarVideos {
     }
 
     #[fun_time(message = "remove_from_reference_folders", level = "debug")]
-    fn remove_from_reference_folders(&mut self) {
+    pub(super) fn remove_from_reference_folders(&mut self) {
         if self.common_data.use_reference_folders {
             self.similar_referenced_vectors = self.common_data.directories.filter_reference_folders(mem::take(&mut self.similar_vectors));
         }
@@ -585,7 +588,7 @@ impl SimilarVideos {
     }
 }
 
-fn exclude_same_size_and_resolution(similar_vectors: Vec<Vec<VideosEntry>>, exclude_same_size: bool, exclude_same_resolution: bool) -> Vec<Vec<VideosEntry>> {
+pub(super) fn exclude_same_size_and_resolution(similar_vectors: Vec<Vec<VideosEntry>>, exclude_same_size: bool, exclude_same_resolution: bool) -> Vec<Vec<VideosEntry>> {
     similar_vectors
         .into_par_iter()
         .map(|group| {

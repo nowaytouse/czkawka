@@ -3,7 +3,7 @@ use czkawka_core::common::tool_data::DeleteMethod;
 use czkawka_core::re_exported::{FilterType, HashAlg};
 use czkawka_core::tools::broken_files::CheckedTypes;
 use czkawka_core::tools::same_music::MusicSimilarity;
-use czkawka_core::tools::similar_images::GeometricInvariance;
+use czkawka_core::tools::similar_images::{GeometricInvariance, HASH_SIZES};
 use czkawka_core::tools::similar_videos::{
     ALLOWED_AUDIO_LENGTH_RATIO, ALLOWED_AUDIO_SIMILARITY_PERCENT, ALLOWED_DURATION_TOLERANCE_PCT, ALLOWED_MATCH_FRACTION, ALLOWED_SKIP_FORWARD_AMOUNT, ALLOWED_VID_HASH_DURATION,
     ALLOWED_WINDOW_COUNT,
@@ -140,16 +140,12 @@ pub(crate) fn parse_hash_type(src: &str) -> Result<HashType, &'static str> {
     }
 }
 
-pub(crate) fn parse_tolerance(src: &str) -> Result<i32, &'static str> {
-    match src.parse::<i32>() {
-        Ok(t) => {
-            if (0..=20).contains(&t) {
-                Ok(t)
-            } else {
-                Err("Tolerance should be in range <0,20>(Higher and lower similarity )")
-            }
-        }
-        _ => Err("Failed to parse tolerance as i32 value."),
+pub(crate) fn parse_tolerance(src: &str) -> Result<f64, String> {
+    let value = parse_f64_finite(src)?;
+    if (0.0..=f64::from(czkawka_core::tools::similar_videos::MAX_TOLERANCE)).contains(&value) {
+        Ok(value)
+    } else {
+        Err("Video tolerance must be between 0 and 20".to_owned())
     }
 }
 
@@ -278,15 +274,11 @@ pub(crate) fn parse_similar_hash_algorithm(src: &str) -> Result<HashAlg, String>
     Ok(algorithm)
 }
 
-pub(crate) fn parse_image_hash_size(src: &str) -> Result<u8, String> {
-    let hash_size = match src.to_lowercase().as_str() {
-        "8" => 8,
-        "16" => 16,
-        "32" => 32,
-        "64" => 64,
-        _ => return Err("Couldn't parse the image hash size (allowed: 8, 16, 32, 64)".to_string()),
-    };
-    Ok(hash_size)
+pub(crate) fn parse_image_hash_size(src: &str) -> Result<u16, String> {
+    src.parse::<u16>()
+        .ok()
+        .filter(|size| HASH_SIZES.contains(size))
+        .ok_or_else(|| format!("Allowed image hash sizes: {HASH_SIZES:?}"))
 }
 
 pub(crate) fn parse_geometric_invariance(src: &str) -> Result<GeometricInvariance, String> {

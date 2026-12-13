@@ -5,7 +5,7 @@ use std::thread;
 use rfd::FileDialog;
 use slint::{CloseRequestResponse, ComponentHandle, Model, ModelRc, VecModel};
 
-use crate::folder_mirror::{Plan, apply, preview, preview_model};
+use crate::folder_mirror::{MirrorMode, Plan, apply, preview, preview_model};
 use crate::model_operations::replace_results_after_removal;
 use crate::settings::collect_settings;
 use crate::shared_models::SharedModels;
@@ -48,7 +48,10 @@ pub(crate) fn connect_folder_mirror(app: &MainWindow, shared_models: Arc<Mutex<S
 
     let weak = app.as_weak();
     app.window().on_close_requested(move || {
-        if weak.upgrade().is_some_and(|app| app.global::<FolderMirrorState>().get_busy()) {
+        if weak
+            .upgrade()
+            .is_some_and(|app| app.global::<FolderMirrorState>().get_busy() || app.global::<GuiState>().get_privacy_busy())
+        {
             CloseRequestResponse::KeepWindowShown
         } else {
             CloseRequestResponse::HideWindow
@@ -133,7 +136,8 @@ fn connect_preview(app: &MainWindow, plan: Arc<Mutex<Option<Plan>>>) {
         if target.as_os_str().is_empty() || reference.as_os_str().is_empty() || archive.as_ref().is_some_and(|path| path.as_os_str().is_empty()) {
             return;
         }
-        let hash_matching = state.get_hash_matching();
+        let mode = MirrorMode::from_options(state.get_exact_replica(), state.get_hash_matching());
+        let references = collect_settings(&app).included_paths_referenced;
         clear_preview(&app, &plan);
         state.set_results_open(true);
         state.set_status_text(flk!("folder_mirror_previewing").into());
@@ -142,7 +146,7 @@ fn connect_preview(app: &MainWindow, plan: Arc<Mutex<Option<Plan>>>) {
             &app,
             false,
             move || {
-                preview(&target, &reference, archive.as_deref(), hash_matching).map(|next| {
+                preview(&target, &reference, archive.as_deref(), mode, &references).map(|next| {
                     let rows = next.preview_rows();
                     let summary = next.summary();
                     (next, rows, summary)
@@ -150,7 +154,7 @@ fn connect_preview(app: &MainWindow, plan: Arc<Mutex<Option<Plan>>>) {
             },
             move |app, result| {
                 let state = app.global::<FolderMirrorState>();
-                if state.get_grouped_trash() != grouped_trash || state.get_hash_matching() != hash_matching {
+                if state.get_grouped_trash() != grouped_trash || MirrorMode::from_options(state.get_exact_replica(), state.get_hash_matching()) != mode {
                     clear_preview(app, &plan);
                     return;
                 }
@@ -184,7 +188,7 @@ fn connect_apply(app: &MainWindow, plan: Arc<Mutex<Option<Plan>>>, shared_models
             return;
         };
         state.set_can_apply(false);
-        if !next.matches_options(state.get_hash_matching(), state.get_grouped_trash()) {
+        if !next.matches_options(MirrorMode::from_options(state.get_exact_replica(), state.get_hash_matching()), state.get_grouped_trash()) {
             clear_preview(&app, &plan);
             return;
         }

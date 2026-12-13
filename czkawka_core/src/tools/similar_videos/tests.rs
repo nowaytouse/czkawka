@@ -233,3 +233,78 @@ fn test_similar_videos_reference_mode_deletes_only_non_reference() {
     assert!(reference.exists(), "Reference video must be kept");
     assert!(!duplicate.exists(), "Non-reference duplicate must be deleted (#1643)");
 }
+
+#[test]
+#[ignore = "requires ffmpeg with lavfi, MPEG-4 and AAC encoders, and ffprobe"]
+fn exact_packets_ignore_title_but_include_every_audio_and_video_packet() {
+    use crate::common::ffmpeg_utils::VideoTool;
+
+    let temp = TempDir::new().unwrap();
+    let ffmpeg = |args: &[&str]| {
+        let output = VideoTool::Ffmpeg
+            .command()
+            .unwrap()
+            .current_dir(temp.path())
+            .args(["-nostdin", "-v", "error"])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    };
+    ffmpeg(&[
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=size=48x32:rate=4:duration=1",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=frequency=440:duration=1",
+        "-c:v",
+        "mpeg4",
+        "-c:a",
+        "aac",
+        "base.mp4",
+    ]);
+    ffmpeg(&[
+        "-i",
+        "base.mp4",
+        "-map",
+        "0",
+        "-c",
+        "copy",
+        "-metadata",
+        "title=Different descriptive metadata",
+        "tagged.mp4",
+    ]);
+    ffmpeg(&[
+        "-i",
+        "base.mp4",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=frequency=880:duration=1",
+        "-map",
+        "0:v",
+        "-map",
+        "1:a",
+        "-c:v",
+        "copy",
+        "-c:a",
+        "aac",
+        "different-audio.mp4",
+    ]);
+    ffmpeg(&["-i", "base.mp4", "-vf", "negate", "-c:v", "mpeg4", "-c:a", "copy", "different-video.mp4"]);
+
+    let mut params = make_params_visual();
+    params.exact_packets = true;
+    let mut finder = SimilarVideos::new(params);
+    finder.set_included_paths(vec![temp.path().to_path_buf()]);
+    finder.set_minimal_file_size(1);
+    finder.search(&Arc::new(AtomicBool::new(false)), None);
+    let groups = finder.get_similar_videos();
+    assert_eq!(groups.len(), 1, "{:?}", finder.get_text_messages().warnings);
+    let mut files: Vec<_> = groups[0].iter().map(|entry| entry.path.file_name().unwrap()).collect();
+    files.sort();
+    assert_eq!(files, [std::ffi::OsStr::new("base.mp4"), std::ffi::OsStr::new("tagged.mp4")]);
+}

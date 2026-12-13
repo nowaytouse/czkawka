@@ -273,6 +273,7 @@ fn similar_images(similar_images: SimilarImagesArgs, stop_flag: &Arc<AtomicBool>
         minimal_file_size,
         maximal_file_size,
         max_difference,
+        exact_pixels,
         hash_alg,
         image_filter,
         hash_size,
@@ -285,7 +286,7 @@ fn similar_images(similar_images: SimilarImagesArgs, stop_flag: &Arc<AtomicBool>
 
     validate_file_sizes(minimal_file_size, maximal_file_size);
 
-    let params = SimilarImagesParameters::new(
+    let mut params = SimilarImagesParameters::new(
         max_difference,
         hash_size,
         hash_alg,
@@ -294,6 +295,7 @@ fn similar_images(similar_images: SimilarImagesArgs, stop_flag: &Arc<AtomicBool>
         ignore_same_resolution.ignore_same_resolution,
         geometric_invariance,
     );
+    params.exact_pixels = exact_pixels;
     let mut tool = SimilarImages::new(params);
 
     set_common_settings(&mut tool, &common_cli_items, Some(reference_directories.reference_directories.as_ref()));
@@ -384,6 +386,7 @@ fn similar_videos(similar_videos: SimilarVideosArgs, stop_flag: &Arc<AtomicBool>
         reference_directories,
         common_cli_items,
         tolerance,
+        exact_packets,
         minimal_file_size,
         maximal_file_size,
         delete_method,
@@ -410,7 +413,7 @@ fn similar_videos(similar_videos: SimilarVideosArgs, stop_flag: &Arc<AtomicBool>
 
     validate_file_sizes(minimal_file_size, maximal_file_size);
 
-    let params = SimilarVideosParameters::new(
+    let mut params = SimilarVideosParameters::new(
         tolerance,
         ignore_same_size.ignore_same_size,
         ignore_same_resolution.ignore_same_resolution,
@@ -431,6 +434,7 @@ fn similar_videos(similar_videos: SimilarVideosArgs, stop_flag: &Arc<AtomicBool>
         audio_length_ratio,
         audio_min_duration_seconds,
     );
+    params.exact_packets = exact_packets;
     let mut tool = SimilarVideos::new(params);
 
     set_common_settings(&mut tool, &common_cli_items, Some(reference_directories.reference_directories.as_ref()));

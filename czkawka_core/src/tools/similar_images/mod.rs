@@ -1,4 +1,5 @@
 pub mod core;
+mod exact_pixels;
 pub mod traits;
 
 pub use core::return_similarity_from_similarity_preset;
@@ -61,8 +62,11 @@ use crate::common::traits::ResultEntry;
 
 type ImHash = Vec<u8>;
 
-// 40 is a little useless in 8 similarity - but this value is kept to simplify harder Krokiet max value calculations
-pub const SIMILAR_VALUES: [[u32; 6]; 10] = [
+/// Existing indices are stable for consumers that index `SIMILAR_VALUES`.
+pub const HASH_SIZES: [u16; 11] = [8, 16, 32, 64, 256, 512, 1024, 2048, 4096, 8192, 128];
+
+/// Suggested bit distances for each hash size, from most to least strict.
+pub const SIMILAR_VALUES: [[u32; 6]; HASH_SIZES.len()] = [
     [1, 2, 5, 7, 14, 40],                // 8
     [2, 5, 15, 30, 40, 40],              // 16
     [4, 10, 20, 40, 40, 40],             // 32
@@ -73,6 +77,7 @@ pub const SIMILAR_VALUES: [[u32; 6]; 10] = [
     [80, 320, 640, 960, 1280, 1600],     // 2048
     [160, 640, 1280, 1920, 2560, 3200],  // 4096
     [320, 1280, 2560, 3840, 5120, 6400], // 8192
+    [8, 30, 60, 80, 100, 120],           // 128
 ];
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -160,6 +165,8 @@ impl crate::common::bk_tree::Metric<ImHash> for Hamming {
 
 #[derive(Clone)]
 pub struct SimilarImagesParameters {
+    /// Group files by a full-resolution still-image fingerprint. Off by default.
+    pub exact_pixels: bool,
     pub max_difference: u32,
     pub hash_size: u16,
     pub hash_alg: HashAlg,
@@ -183,8 +190,9 @@ impl SimilarImagesParameters {
         geometric_invariance: GeometricInvariance,
     ) -> Self {
         let hash_size = hash_size.try_into().unwrap_or_else(|_| panic!("Hash size must fit in u16"));
-        assert!([8, 16, 32, 64, 256, 512, 1024, 2048, 4096, 8192].contains(&hash_size));
+        assert!(HASH_SIZES.contains(&hash_size));
         Self {
+            exact_pixels: false,
             max_difference,
             hash_size,
             hash_alg,

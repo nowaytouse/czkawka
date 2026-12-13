@@ -76,6 +76,15 @@ impl Debug for LoadedImage {
     }
 }
 
+pub(crate) fn check_image_file_size(size: u64) -> Result<(), String> {
+    if size > MAXIMUM_IMAGE_FILE_SIZE {
+        let limit_mb = MAXIMUM_IMAGE_FILE_SIZE / 1024 / 1024;
+        Err(flc!("core_image_file_too_large", size = size, limit = limit_mb))
+    } else {
+        Ok(())
+    }
+}
+
 pub fn get_dynamic_image_from_path(path: &str, opts: Option<ImgResizeOptions>) -> Result<LoadedImage, String> {
     let path_lower = Path::new(path).extension().unwrap_or_default().to_string_lossy().to_lowercase();
     let image_type = if RAW_IMAGE_EXTENSIONS.iter().any(|ext| path_lower.ends_with(ext)) {
@@ -86,11 +95,8 @@ pub fn get_dynamic_image_from_path(path: &str, opts: Option<ImgResizeOptions>) -
 
     trace!("decoding file \"{path}\"");
 
-    if let Ok(meta) = std::fs::metadata(path)
-        && meta.len() > MAXIMUM_IMAGE_FILE_SIZE
-    {
-        let limit_mb = MAXIMUM_IMAGE_FILE_SIZE / 1024 / 1024;
-        return Err(flc!("core_image_file_too_large", size = meta.len(), limit = limit_mb));
+    if let Ok(meta) = std::fs::metadata(path) {
+        check_image_file_size(meta.len())?;
     }
 
     let res = panic::catch_unwind(|| {

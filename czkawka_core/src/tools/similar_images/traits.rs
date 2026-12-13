@@ -12,7 +12,7 @@ use crate::common::model::WorkContinueStatus;
 use crate::common::progress_data::ProgressData;
 use crate::common::tool_data::{CommonData, CommonToolData, DeleteItemType, DeleteMethod};
 use crate::common::traits::{AllTraits, DebugPrint, DeletingItems, PrintResults, Search};
-use crate::tools::similar_images::core::get_string_from_similarity;
+use crate::tools::similar_images::core::describe_image_match;
 use crate::tools::similar_images::{Info, SimilarImages, SimilarImagesParameters};
 
 impl AllTraits for SimilarImages {}
@@ -23,7 +23,11 @@ impl Search for SimilarImages {
         let start_time = Instant::now();
 
         let () = (|| {
-            let extensions = [IMAGE_RS_SIMILAR_IMAGES_EXTENSIONS, RAW_IMAGE_EXTENSIONS, HEIC_EXTENSIONS].concat();
+            let extensions = if self.params.exact_pixels {
+                super::exact_pixels::EXTENSIONS.to_vec()
+            } else {
+                [IMAGE_RS_SIMILAR_IMAGES_EXTENSIONS, RAW_IMAGE_EXTENSIONS, HEIC_EXTENSIONS].concat()
+            };
 
             if self.prepare_items(Some(&extensions)).is_err() {
                 return;
@@ -83,7 +87,7 @@ impl PrintResults for SimilarImages {
                         file_entry.width,
                         file_entry.height,
                         format_size(file_entry.size, BINARY),
-                        get_string_from_similarity(file_entry.difference, self.get_params().hash_size)
+                        describe_image_match(file_entry.difference, self.params.hash_size, self.params.exact_pixels)
                     )?;
                 }
                 writeln!(writer)?;
@@ -101,7 +105,7 @@ impl PrintResults for SimilarImages {
                     file_entry.width,
                     file_entry.height,
                     format_size(file_entry.size, BINARY),
-                    get_string_from_similarity(file_entry.difference, self.get_params().hash_size)
+                    describe_image_match(file_entry.difference, self.params.hash_size, self.params.exact_pixels)
                 )?;
                 for file_entry in vec_file_entry {
                     writeln!(
@@ -111,7 +115,7 @@ impl PrintResults for SimilarImages {
                         file_entry.width,
                         file_entry.height,
                         format_size(file_entry.size, BINARY),
-                        get_string_from_similarity(file_entry.difference, self.get_params().hash_size)
+                        describe_image_match(file_entry.difference, self.params.hash_size, self.params.exact_pixels)
                     )?;
                 }
                 writeln!(writer)?;

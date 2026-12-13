@@ -1,20 +1,29 @@
 use std::thread;
 
-use czkawka_core::common::consts::DEFAULT_THREAD_SIZE;
-use czkawka_core::common::tool_data::CommonData;
-use czkawka_core::common::traits::{ResultEntry, Search};
-use czkawka_core::common::{format_time, split_path};
-use czkawka_core::tools::similar_images;
-use czkawka_core::tools::similar_images::core::describe_image_match;
-use czkawka_core::tools::similar_images::{ImagesEntry, SimilarImages, SimilarImagesParameters};
+use czkawka_core::{
+    common::{
+        consts::DEFAULT_THREAD_SIZE,
+        format_time, split_path,
+        tool_data::CommonData,
+        traits::{ResultEntry, Search},
+    },
+    tools::{
+        similar_images,
+        similar_images::{ImagesEntry, SimilarImages, SimilarImagesParameters, core::describe_image_match},
+    },
+};
 use rayon::prelude::*;
 use slint::{ComponentHandle, SharedString, Weak};
 
-use crate::common::{MAX_INT_DATA_SIMILAR_IMAGES, MAX_STR_DATA_SIMILAR_IMAGES, split_u64_into_i32s};
-use crate::connect_scan::{
-    MessagesData, PlainRow, RowContent, ScanData, get_dt_timestamp_string, get_text_messages, grouped_rows, reset_selection_at_end, rows_into_model, set_common_settings,
+use crate::{
+    ActiveTab, GuiState, MainWindow,
+    common::{MAX_INT_DATA_SIMILAR_IMAGES, MAX_STR_DATA_SIMILAR_IMAGES, split_u64_into_i32s},
+    connect_scan::{
+        MessagesData, PlainRow, RowContent, ScanData, get_dt_timestamp_string, get_text_messages, grouped_rows,
+        reset_selection_at_end, rows_into_model, set_common_settings,
+    },
+    flk,
 };
-use crate::{ActiveTab, GuiState, MainWindow, flk};
 
 pub(crate) fn scan_similar_images(a: Weak<MainWindow>, sd: ScanData) {
     thread::Builder::new()
@@ -27,7 +36,12 @@ pub(crate) fn scan_similar_images(a: Weak<MainWindow>, sd: ScanData) {
                 .custom_settings
                 .similar_images_sub_hash_size
                 .parse()
-                .unwrap_or_else(|_| panic!("Cannot parse hash size {}", sd.custom_settings.similar_images_sub_hash_size));
+                .unwrap_or_else(|_| {
+                    panic!(
+                        "Cannot parse hash size {}",
+                        sd.custom_settings.similar_images_sub_hash_size
+                    )
+                });
 
             let mut params = SimilarImagesParameters::new(
                 sd.custom_settings.similar_images_sub_similarity as u32,
@@ -61,7 +75,11 @@ pub(crate) fn scan_similar_images(a: Weak<MainWindow>, sd: ScanData) {
                     .map(|(original, others)| (Some(original), others))
                     .collect()
             } else {
-                tool.get_similar_images().iter().cloned().map(|items| (None, items)).collect()
+                tool.get_similar_images()
+                    .iter()
+                    .cloned()
+                    .map(|items| (None, items))
+                    .collect()
             };
 
             for (_first_entry, vec_fe) in &mut vector {
@@ -73,13 +91,28 @@ pub(crate) fn scan_similar_images(a: Weak<MainWindow>, sd: ScanData) {
             let stopped_search = tool.get_stopped_search();
             let items_found = info.number_of_duplicates;
             let groups = info.number_of_groups;
-            sd.shared_models.lock().expect("Mutex poisoned").shared_similar_images_state = Some(tool);
+            sd.shared_models
+                .lock()
+                .expect("Mutex poisoned")
+                .shared_similar_images_state = Some(tool);
 
             let messages_data = MessagesData { critical, messages };
 
-            let rows = grouped_rows(vector, |fe| prepare_data_model_similar_images(fe, hash_size, exact_pixels));
+            let rows = grouped_rows(vector, |fe| {
+                prepare_data_model_similar_images(fe, hash_size, exact_pixels)
+            });
             a.upgrade_in_event_loop(move |app| {
-                write_similar_images_results(&app, rows, messages_data, info, sd, stopped_search, hash_size, items_found, groups);
+                write_similar_images_results(
+                    &app,
+                    rows,
+                    messages_data,
+                    info,
+                    sd,
+                    stopped_search,
+                    hash_size,
+                    items_found,
+                    groups,
+                );
             })
         })
         .expect("Cannot start thread - not much we can do here");
@@ -104,7 +137,12 @@ fn write_similar_images_results(
         if !stopped_search && sd.basic_settings.play_audio_on_scan_completion {
             sd.audio_player.play_scan_completed();
         }
-        let result_message = flk!("rust_found_similar_images", items_found = items_found, groups = groups, time = scanning_time_str);
+        let result_message = flk!(
+            "rust_found_similar_images",
+            items_found = items_found,
+            groups = groups,
+            time = scanning_time_str
+        );
         if !stopped_search && sd.basic_settings.show_notification_on_scan_completion {
             crate::notification_manager::send_scan_completed_notification("Similar Images", &result_message);
         }
@@ -166,7 +204,10 @@ fn format_size_exact(size: u64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{ImagesEntry, MAX_INT_DATA_SIMILAR_IMAGES, MAX_STR_DATA_SIMILAR_IMAGES, format_size_exact, prepare_data_model_similar_images};
+    use super::{
+        ImagesEntry, MAX_INT_DATA_SIMILAR_IMAGES, MAX_STR_DATA_SIMILAR_IMAGES, format_size_exact,
+        prepare_data_model_similar_images,
+    };
 
     #[test]
     fn exact_size_formatting_preserves_remainder() {

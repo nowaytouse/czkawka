@@ -1,13 +1,18 @@
-use std::fs;
-use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
+use std::{
+    fs,
+    sync::{Arc, atomic::AtomicBool},
+};
 
 use tempfile::TempDir;
 
-use crate::common::model::{CheckingMethod, HashType};
-use crate::common::tool_data::CommonData;
-use crate::common::traits::Search;
-use crate::tools::duplicate::{DuplicateFinder, DuplicateFinderParameters};
+use crate::{
+    common::{
+        model::{CheckingMethod, HashType},
+        tool_data::CommonData,
+        traits::Search,
+    },
+    tools::duplicate::{DuplicateFinder, DuplicateFinderParameters},
+};
 
 #[test]
 fn test_find_duplicates_by_hash() {
@@ -32,7 +37,10 @@ fn test_find_duplicates_by_hash() {
 
     let info = finder.get_information();
     assert_eq!(info.number_of_groups_by_hash, 1, "Should find 1 group of duplicates");
-    assert_eq!(info.number_of_duplicated_files_by_hash, 1, "Should find 1 duplicate file");
+    assert_eq!(
+        info.number_of_duplicated_files_by_hash, 1,
+        "Should find 1 duplicate file"
+    );
 }
 
 #[test]
@@ -58,7 +66,10 @@ fn test_find_duplicates_by_size() {
 
     let info = finder.get_information();
     assert_eq!(info.number_of_groups_by_size, 1, "Should find 1 group by size");
-    assert_eq!(info.number_of_duplicated_files_by_size, 1, "Should find 1 duplicate by size");
+    assert_eq!(
+        info.number_of_duplicated_files_by_size, 1,
+        "Should find 1 duplicate by size"
+    );
 }
 
 #[test]
@@ -88,7 +99,10 @@ fn test_find_duplicates_by_name() {
 
     let info = finder.get_information();
     assert_eq!(info.number_of_groups_by_name, 1, "Should find 1 group by name");
-    assert_eq!(info.number_of_duplicated_files_by_name, 1, "Should find 1 duplicate by name");
+    assert_eq!(
+        info.number_of_duplicated_files_by_name, 1,
+        "Should find 1 duplicate by name"
+    );
 }
 
 #[test]
@@ -144,7 +158,10 @@ fn exact_filename_matches_full_case_sensitive_name_without_comparing_contents() 
     assert_eq!(groups["影片.mp4"].len(), 2);
     assert_ne!(groups["影片.mp4"][0].size, groups["影片.mp4"][1].size);
     assert_eq!(fs::read(first_folder.join("影片.mp4")).unwrap(), b"first contents");
-    assert_eq!(fs::read(second_folder.join("影片.mp4")).unwrap(), b"different and longer contents");
+    assert_eq!(
+        fs::read(second_folder.join("影片.mp4")).unwrap(),
+        b"different and longer contents"
+    );
 }
 
 #[test]
@@ -172,11 +189,21 @@ fn exact_filename_respects_media_extensions_and_reference_folders() {
     let (original, matches) = groups.values().next().unwrap();
     let normalized = |path: &std::path::Path| {
         let path = dunce::canonicalize(path).unwrap();
-        if cfg!(windows) { crate::common::normalize_windows_path(path) } else { path }
+        if cfg!(windows) {
+            crate::common::normalize_windows_path(path)
+        } else {
+            path
+        }
     };
-    assert_eq!(normalized(&original.path), normalized(&reference_folder.join("movie.mp4")));
+    assert_eq!(
+        normalized(&original.path),
+        normalized(&reference_folder.join("movie.mp4"))
+    );
     assert_eq!(matches.len(), 1);
-    assert_eq!(normalized(&matches[0].path), normalized(&other_folder.join("movie.mp4")));
+    assert_eq!(
+        normalized(&matches[0].path),
+        normalized(&other_folder.join("movie.mp4"))
+    );
     assert_eq!(fs::read(original.path.clone()).unwrap(), b"media");
     assert_eq!(fs::read(matches[0].path.clone()).unwrap(), b"media");
 }
@@ -184,8 +211,7 @@ fn exact_filename_respects_media_extensions_and_reference_folders() {
 #[cfg(all(unix, not(target_os = "macos")))]
 #[test]
 fn filename_modes_skip_non_utf8_names_without_lossy_collisions() {
-    use std::ffi::OsString;
-    use std::os::unix::ffi::OsStringExt;
+    use std::{ffi::OsString, os::unix::ffi::OsStringExt};
 
     let temp_dir = TempDir::new().unwrap();
     let first_folder = temp_dir.path().join("first");
@@ -214,7 +240,11 @@ fn filename_modes_skip_non_utf8_names_without_lossy_collisions() {
             };
             assert_eq!(groups.len(), 1);
             assert_eq!(groups[0].len(), 2);
-            assert!(groups[0].iter().all(|file| file.path.file_name().unwrap().to_str().is_some()));
+            assert!(
+                groups[0]
+                    .iter()
+                    .all(|file| file.path.file_name().unwrap().to_str().is_some())
+            );
             assert_eq!(finder.get_text_messages().warnings.len(), 2);
         }
     }
@@ -225,13 +255,16 @@ fn filename_modes_skip_non_utf8_names_without_lossy_collisions() {
 #[cfg(unix)]
 #[test]
 fn filename_keys_reject_non_utf8_names_and_report_skipped_files() {
-    use std::ffi::OsString;
-    use std::os::unix::ffi::OsStringExt;
-    use std::path::PathBuf;
+    use std::{ffi::OsString, os::unix::ffi::OsStringExt, path::PathBuf};
 
     use crate::common::model::FileEntry;
 
-    let invalid_files = [b"clip\x80.mp4".to_vec(), b"clip\x81.mp4".to_vec(), b"folder\x82/clip.mp4".to_vec()].map(|name| FileEntry {
+    let invalid_files = [
+        b"clip\x80.mp4".to_vec(),
+        b"clip\x81.mp4".to_vec(),
+        b"folder\x82/clip.mp4".to_vec(),
+    ]
+    .map(|name| FileEntry {
         path: PathBuf::from(OsString::from_vec(name)),
         ..Default::default()
     });
@@ -243,13 +276,22 @@ fn filename_keys_reject_non_utf8_names_and_report_skipped_files() {
         for file in &invalid_files {
             assert_eq!(DuplicateFinder::filename_key(file, case_sensitive), None);
         }
-        assert_eq!(DuplicateFinder::filename_key(&valid_file, case_sensitive), Some("clip\u{fffd}.mp4".to_string()));
+        assert_eq!(
+            DuplicateFinder::filename_key(&valid_file, case_sensitive),
+            Some("clip\u{fffd}.mp4".to_string())
+        );
     }
     let params = DuplicateFinderParameters::new(CheckingMethod::Name, HashType::Blake3, false, 0, 0, true);
     let mut finder = DuplicateFinder::new(params);
     assert_eq!(finder.validate_filename_group(None, &invalid_files), None);
     assert_eq!(finder.get_text_messages().warnings.len(), 3);
-    assert!(finder.get_text_messages().warnings.iter().all(|warning| warning.contains("clip")));
+    assert!(
+        finder
+            .get_text_messages()
+            .warnings
+            .iter()
+            .all(|warning| warning.contains("clip"))
+    );
 }
 
 #[test]
@@ -274,5 +316,8 @@ fn test_lost_space_calculation() {
     finder.search(&stop_flag, None);
 
     let info = finder.get_information();
-    assert_eq!(info.lost_space_by_hash, 200, "Should calculate 200 bytes lost space (2 duplicate files * 100 bytes)");
+    assert_eq!(
+        info.lost_space_by_hash, 200,
+        "Should calculate 200 bytes lost space (2 duplicate files * 100 bytes)"
+    );
 }

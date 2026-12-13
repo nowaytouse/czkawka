@@ -1,5 +1,4 @@
-use std::collections::HashSet;
-use std::path::PathBuf;
+use std::{collections::HashSet, path::PathBuf};
 
 use super::DuplicateFinder;
 use crate::common::model::CheckingMethod;
@@ -16,10 +15,11 @@ impl DuplicateFinder {
             entries.retain(|entry| visible_paths.contains(&entry.path));
             entries.len() > 1
         });
-        self.files_with_identical_names_referenced.retain(|_, (reference, entries)| {
-            entries.retain(|entry| visible_paths.contains(&entry.path));
-            visible_paths.contains(&reference.path) && !entries.is_empty()
-        });
+        self.files_with_identical_names_referenced
+            .retain(|_, (reference, entries)| {
+                entries.retain(|entry| visible_paths.contains(&entry.path));
+                visible_paths.contains(&reference.path) && !entries.is_empty()
+            });
         self.calculate_name_stats();
         Ok(())
     }
@@ -28,19 +28,30 @@ impl DuplicateFinder {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::common::model::HashType;
-    use crate::common::traits::PrintResults;
-    use crate::tools::duplicate::{DuplicateEntry, DuplicateFinderParameters};
+    use crate::{
+        common::{model::HashType, traits::PrintResults},
+        tools::duplicate::{DuplicateEntry, DuplicateFinderParameters},
+    };
 
     fn entry(folder: &str, name: &str) -> DuplicateEntry {
         DuplicateEntry {
-            path: std::env::temp_dir().join("czkawka-name-results").join(folder).join(name),
+            path: std::env::temp_dir()
+                .join("czkawka-name-results")
+                .join(folder)
+                .join(name),
             ..DuplicateEntry::default()
         }
     }
 
     fn finder() -> DuplicateFinder {
-        DuplicateFinder::new(DuplicateFinderParameters::new(CheckingMethod::Name, HashType::Blake3, false, 0, 0, true))
+        DuplicateFinder::new(DuplicateFinderParameters::new(
+            CheckingMethod::Name,
+            HashType::Blake3,
+            false,
+            0,
+            0,
+            true,
+        ))
     }
 
     #[test]
@@ -85,7 +96,10 @@ mod tests {
 
         finder.retain_name_results(&paths).unwrap();
         finder.retain_name_results(&paths).unwrap();
-        assert_eq!(finder.get_files_with_identical_name_referenced()["reference"].1.len(), 1);
+        assert_eq!(
+            finder.get_files_with_identical_name_referenced()["reference"].1.len(),
+            1
+        );
         assert_eq!(finder.get_information().number_of_groups_by_name, 1);
         assert_eq!(finder.get_information().number_of_duplicated_files_by_name, 1);
 

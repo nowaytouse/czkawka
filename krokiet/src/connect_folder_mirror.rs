@@ -1,15 +1,19 @@
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
-use std::thread;
+use std::{
+    path::PathBuf,
+    sync::{Arc, Mutex},
+    thread,
+};
 
 use rfd::FileDialog;
 use slint::{CloseRequestResponse, ComponentHandle, Model, ModelRc, VecModel};
 
-use crate::folder_mirror::{MirrorMode, Plan, apply, preview, preview_model};
-use crate::model_operations::replace_results_after_removal;
-use crate::settings::collect_settings;
-use crate::shared_models::SharedModels;
-use crate::{ActiveTab, FolderMirrorState, GuiState, MainWindow, MirrorFolder, Translations, flk};
+use crate::{
+    ActiveTab, FolderMirrorState, GuiState, MainWindow, MirrorFolder, Translations, flk,
+    folder_mirror::{MirrorMode, Plan, apply, preview, preview_model},
+    model_operations::replace_results_after_removal,
+    settings::collect_settings,
+    shared_models::SharedModels,
+};
 
 pub(crate) fn connect_folder_mirror(app: &MainWindow, shared_models: Arc<Mutex<SharedModels>>) {
     let plan = Arc::new(Mutex::new(None));
@@ -18,18 +22,19 @@ pub(crate) fn connect_folder_mirror(app: &MainWindow, shared_models: Arc<Mutex<S
     connect_apply(app, Arc::clone(&plan), shared_models);
 
     let weak = app.as_weak();
-    app.global::<FolderMirrorState>().on_sort_preview(move |column, descending| {
-        let Ok(column) = usize::try_from(column) else { return };
-        if let Some(app) = weak.upgrade().filter(available) {
-            let state = app.global::<FolderMirrorState>();
-            let mut rows = state.get_preview_rows().iter().collect::<Vec<_>>();
-            rows.sort_by_cached_key(|row| row.val_str.row_data(column).unwrap_or_default());
-            if descending {
-                rows.reverse();
+    app.global::<FolderMirrorState>()
+        .on_sort_preview(move |column, descending| {
+            let Ok(column) = usize::try_from(column) else { return };
+            if let Some(app) = weak.upgrade().filter(available) {
+                let state = app.global::<FolderMirrorState>();
+                let mut rows = state.get_preview_rows().iter().collect::<Vec<_>>();
+                rows.sort_by_cached_key(|row| row.val_str.row_data(column).unwrap_or_default());
+                if descending {
+                    rows.reverse();
+                }
+                state.set_preview_rows(ModelRc::new(VecModel::from(rows)));
             }
-            state.set_preview_rows(ModelRc::new(VecModel::from(rows)));
-        }
-    });
+        });
 
     let weak = app.as_weak();
     let invalidate_plan = Arc::clone(&plan);
@@ -48,10 +53,11 @@ pub(crate) fn connect_folder_mirror(app: &MainWindow, shared_models: Arc<Mutex<S
 
     let weak = app.as_weak();
     app.window().on_close_requested(move || {
-        if weak
-            .upgrade()
-            .is_some_and(|app| app.global::<FolderMirrorState>().get_busy() || app.global::<GuiState>().get_privacy_busy())
-        {
+        if weak.upgrade().is_some_and(|app| {
+            app.global::<FolderMirrorState>().get_busy()
+                || app.global::<GuiState>().get_privacy_busy()
+                || app.global::<crate::MediaRecoveryState>().get_busy()
+        }) {
             CloseRequestResponse::KeepWindowShown
         } else {
             CloseRequestResponse::HideWindow
@@ -85,7 +91,10 @@ fn connect_choose_folder(app: &MainWindow, plan: Arc<Mutex<Option<Plan>>>) {
         let translations = app.global::<Translations>();
         let (current_path, title) = match folder {
             MirrorFolder::Target => (state.get_target_path(), translations.get_folder_mirror_target_text()),
-            MirrorFolder::Reference => (state.get_reference_path(), translations.get_folder_mirror_reference_text()),
+            MirrorFolder::Reference => (
+                state.get_reference_path(),
+                translations.get_folder_mirror_reference_text(),
+            ),
             MirrorFolder::Archive => (state.get_archive_path(), translations.get_folder_mirror_archive_text()),
         };
         let plan = Arc::clone(&plan);
@@ -133,7 +142,10 @@ fn connect_preview(app: &MainWindow, plan: Arc<Mutex<Option<Plan>>>) {
         let reference = PathBuf::from(state.get_reference_path().as_str());
         let grouped_trash = state.get_grouped_trash();
         let archive = (!grouped_trash).then(|| PathBuf::from(state.get_archive_path().as_str()));
-        if target.as_os_str().is_empty() || reference.as_os_str().is_empty() || archive.as_ref().is_some_and(|path| path.as_os_str().is_empty()) {
+        if target.as_os_str().is_empty()
+            || reference.as_os_str().is_empty()
+            || archive.as_ref().is_some_and(|path| path.as_os_str().is_empty())
+        {
             return;
         }
         let mode = MirrorMode::from_options(state.get_exact_replica(), state.get_hash_matching());
@@ -154,7 +166,9 @@ fn connect_preview(app: &MainWindow, plan: Arc<Mutex<Option<Plan>>>) {
             },
             move |app, result| {
                 let state = app.global::<FolderMirrorState>();
-                if state.get_grouped_trash() != grouped_trash || MirrorMode::from_options(state.get_exact_replica(), state.get_hash_matching()) != mode {
+                if state.get_grouped_trash() != grouped_trash
+                    || MirrorMode::from_options(state.get_exact_replica(), state.get_hash_matching()) != mode
+                {
                     clear_preview(app, &plan);
                     return;
                 }
@@ -166,7 +180,9 @@ fn connect_preview(app: &MainWindow, plan: Arc<Mutex<Option<Plan>>>) {
                         state.set_status_text(summary.into());
                         state.set_can_apply(can_apply);
                     }
-                    Err(error) => state.set_status_text(flk!("folder_mirror_preview_error", error = error.to_string()).into()),
+                    Err(error) => {
+                        state.set_status_text(flk!("folder_mirror_preview_error", error = error.to_string()).into());
+                    }
                 }
             },
         );
@@ -188,7 +204,10 @@ fn connect_apply(app: &MainWindow, plan: Arc<Mutex<Option<Plan>>>, shared_models
             return;
         };
         state.set_can_apply(false);
-        if !next.matches_options(MirrorMode::from_options(state.get_exact_replica(), state.get_hash_matching()), state.get_grouped_trash()) {
+        if !next.matches_options(
+            MirrorMode::from_options(state.get_exact_replica(), state.get_hash_matching()),
+            state.get_grouped_trash(),
+        ) {
             clear_preview(&app, &plan);
             return;
         }
@@ -201,7 +220,10 @@ fn connect_apply(app: &MainWindow, plan: Arc<Mutex<Option<Plan>>>, shared_models
             move || apply(&next, &reference_dirs),
             move |app, result| {
                 // A failed apply can still have moved files before it stopped.
-                shared_models.lock().expect("Shared models mutex poisoned").shared_exact_filenames_state = None;
+                shared_models
+                    .lock()
+                    .expect("Shared models mutex poisoned")
+                    .shared_exact_filenames_state = None;
                 replace_results_after_removal(app, ActiveTab::ExactFilenames, Vec::new());
                 let state = app.global::<FolderMirrorState>();
                 state.set_preview_rows(ModelRc::default());
@@ -215,7 +237,12 @@ fn connect_apply(app: &MainWindow, plan: Arc<Mutex<Option<Plan>>>, shared_models
     });
 }
 
-fn background<T: Send + 'static>(app: &MainWindow, file_dialog: bool, work: impl FnOnce() -> T + Send + 'static, complete: impl FnOnce(&MainWindow, T) + Send + 'static) {
+fn background<T: Send + 'static>(
+    app: &MainWindow,
+    file_dialog: bool,
+    work: impl FnOnce() -> T + Send + 'static,
+    complete: impl FnOnce(&MainWindow, T) + Send + 'static,
+) {
     let weak = app.as_weak();
     app.global::<FolderMirrorState>().set_busy(true);
     app.set_processing(true);

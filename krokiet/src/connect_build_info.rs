@@ -1,11 +1,11 @@
-use czkawka_core::common::build_runtime_info::BuildRuntimeInfo;
-use czkawka_core::common::consts::{HEIC_EXTENSIONS, RAW_IMAGE_EXTENSIONS};
-use czkawka_core::common::image::get_dynamic_image_from_path;
+use czkawka_core::common::{build_runtime_info::BuildRuntimeInfo, image::load_image_from_path};
 use rfd::FileDialog;
 use slint::ComponentHandle;
 
-use crate::connect_rfd::{hide_file_dialog_overlay, show_file_dialog_overlay};
-use crate::{Callabler, GuiState, MainWindow};
+use crate::{
+    Callabler, GuiState, MainWindow,
+    connect_rfd::{hide_file_dialog_overlay, show_file_dialog_overlay},
+};
 
 pub(crate) fn apply_build_info(app: &MainWindow) {
     set_all_build_info_properties(&app.global::<GuiState>(), &BuildRuntimeInfo::get());
@@ -93,28 +93,17 @@ fn connect_test_image_file(app: &MainWindow) {
                 }
                 Some(path) => {
                     let file_name = path.file_name().map_or_default(|n| n.to_string_lossy().to_string());
-                    let ext = path.extension().unwrap_or_default().to_string_lossy().to_lowercase();
-                    let decoder = if RAW_IMAGE_EXTENSIONS.contains(&ext.as_str()) {
-                        "rawler"
-                    } else if HEIC_EXTENSIONS.contains(&ext.as_str()) {
-                        "imgalifier-heif"
-                    } else if ext == "avif" {
-                        "imgalifier-avif"
-                    } else {
-                        "image-rs"
-                    };
-
-                    match get_dynamic_image_from_path(&path.to_string_lossy(), None) {
+                    match load_image_from_path(&path.to_string_lossy(), None) {
                         Ok(loaded) => {
                             let text = format!(
-                                "OK - {file_name} - {}x{} {:?} - {decoder}",
+                                "OK - {file_name} - {}x{} {:?} - imagia",
                                 loaded.original_width,
                                 loaded.original_height,
                                 loaded.image.color(),
                             );
                             (text, true)
                         }
-                        Err(e) => (format!("Error - {file_name} - {e} - decoder: {decoder}"), false),
+                        Err(e) => (format!("Error - {file_name} - {e} - decoder: imagia"), false),
                     }
                 }
             };

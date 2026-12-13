@@ -1,14 +1,19 @@
-use std::ffi::OsStr;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::sync::OnceLock;
-use std::time::{Duration, Instant};
-use std::{env, io};
+use std::{
+    env,
+    ffi::OsStr,
+    io,
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+    sync::OnceLock,
+    time::{Duration, Instant},
+};
 
-use crate::common::process_utils::disable_windows_console_window;
-use crate::flc;
-use crate::helpers::messages::Messages;
-use crate::tools::video_optimizer::{HardwareEncoder, VideoCodec};
+use crate::{
+    common::process_utils::disable_windows_console_window,
+    flc,
+    helpers::messages::Messages,
+    tools::video_optimizer::{HardwareEncoder, VideoCodec},
+};
 
 /// A video executable and its optional `CZKAWKA_FFMPEG` or `CZKAWKA_FFPROBE` override.
 #[derive(Clone, Copy)]
@@ -49,8 +54,18 @@ impl VideoTool {
         }
         let configured = env::var_os(self.override_variable());
         let search_path = env::var_os("PATH");
-        let path = search_executable(self.filename(), configured.as_deref(), search_path.as_deref(), platform_fallbacks())
-            .map_err(|error| io::Error::new(error.kind(), format!("{error}. Set {} to its executable path.", self.override_variable())))?;
+        let path = search_executable(
+            self.filename(),
+            configured.as_deref(),
+            search_path.as_deref(),
+            platform_fallbacks(),
+        )
+        .map_err(|error| {
+            io::Error::new(
+                error.kind(),
+                format!("{error}. Set {} to its executable path.", self.override_variable()),
+            )
+        })?;
         Ok(cached.get_or_init(|| path).clone())
     }
 
@@ -64,7 +79,11 @@ impl VideoTool {
 fn platform_fallbacks() -> impl Iterator<Item = PathBuf> {
     let mut directories = Vec::new();
     if cfg!(target_os = "macos") {
-        directories.extend([PathBuf::from("/opt/homebrew/bin"), PathBuf::from("/usr/local/bin"), PathBuf::from("/opt/local/bin")]);
+        directories.extend([
+            PathBuf::from("/opt/homebrew/bin"),
+            PathBuf::from("/usr/local/bin"),
+            PathBuf::from("/opt/local/bin"),
+        ]);
     }
     if cfg!(target_os = "windows")
         && let Ok(executable) = env::current_exe()
@@ -75,13 +94,21 @@ fn platform_fallbacks() -> impl Iterator<Item = PathBuf> {
     directories.into_iter()
 }
 
-fn search_executable(filename: &str, configured: Option<&OsStr>, search_path: Option<&OsStr>, fallbacks: impl IntoIterator<Item = PathBuf>) -> io::Result<PathBuf> {
+fn search_executable(
+    filename: &str,
+    configured: Option<&OsStr>,
+    search_path: Option<&OsStr>,
+    fallbacks: impl IntoIterator<Item = PathBuf>,
+) -> io::Result<PathBuf> {
     if let Some(configured) = configured {
         let executable = std::path::absolute(Path::new(configured))?;
         return if version_works(&executable) {
             Ok(executable)
         } else {
-            Err(io::Error::other(format!("{} did not run {filename} -version successfully", executable.display())))
+            Err(io::Error::other(format!(
+                "{} did not run {filename} -version successfully",
+                executable.display()
+            )))
         };
     }
 
@@ -91,7 +118,12 @@ fn search_executable(filename: &str, configured: Option<&OsStr>, search_path: Op
         .chain(fallbacks)
         .filter_map(|directory| std::path::absolute(directory.join(filename)).ok())
         .find(|executable| version_works(executable))
-        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, format!("No working {filename} executable was found")))
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("No working {filename} executable was found"),
+            )
+        })
 }
 
 fn version_works(executable: &Path) -> bool {
@@ -164,7 +196,10 @@ pub(crate) fn ensure_ffmpeg_programs_available(messages: &mut Messages) -> bool 
     messages.critical = Some(format!(
         "{}\n{}",
         flc!("core_ffmpeg_not_found"),
-        flc!("core_ffmpeg_missing_programs", programs = availability.missing_programs())
+        flc!(
+            "core_ffmpeg_missing_programs",
+            programs = availability.missing_programs()
+        )
     ));
     #[cfg(target_os = "windows")]
     messages.errors.push(flc!("core_ffmpeg_not_found_windows"));
@@ -175,7 +210,11 @@ pub(crate) fn ensure_ffmpeg_programs_available(messages: &mut Messages) -> bool 
 /// Each candidate is tested by attempting a 1-frame encode; encoders that fail
 /// (missing driver, missing library like libcuda.so, unsupported GPU, ...) are excluded.
 pub fn get_working_hardware_encoders() -> Vec<HardwareEncoder> {
-    HardwareEncoder::all_non_none().iter().copied().filter(|&enc| test_hardware_encoder(enc)).collect()
+    HardwareEncoder::all_non_none()
+        .iter()
+        .copied()
+        .filter(|&enc| test_hardware_encoder(enc))
+        .collect()
 }
 
 fn test_hardware_encoder(encoder: HardwareEncoder) -> bool {
@@ -189,7 +228,9 @@ fn test_hardware_encoder(encoder: HardwareEncoder) -> bool {
 }
 
 fn test_encoder_simple(encoder_name: &str) -> bool {
-    PROBE_FRAME_SIZES.iter().any(|&size| run_probe(encoder_name, size, None))
+    PROBE_FRAME_SIZES
+        .iter()
+        .any(|&size| run_probe(encoder_name, size, None))
 }
 
 fn run_probe(encoder_name: &str, size: u32, vaapi_device: Option<&str>) -> bool {
@@ -248,7 +289,11 @@ fn test_vaapi_encoder(encoder_name: &str) -> bool {
     (128..=132u32)
         .map(|index| format!("/dev/dri/renderD{index}"))
         .filter(|device| std::path::Path::new(device).exists())
-        .any(|device| PROBE_FRAME_SIZES.iter().any(|&size| run_probe(encoder_name, size, Some(&device))))
+        .any(|device| {
+            PROBE_FRAME_SIZES
+                .iter()
+                .any(|&size| run_probe(encoder_name, size, Some(&device)))
+        })
 }
 
 /// Returns a list of hardware acceleration methods supported by the installed ffmpeg,
@@ -273,13 +318,16 @@ pub fn get_available_hw_accelerations() -> Vec<String> {
 
 #[cfg(all(test, unix))]
 mod tests {
-    use std::fs;
-    use std::os::unix::fs::PermissionsExt;
+    use std::{fs, os::unix::fs::PermissionsExt};
 
     use super::*;
 
     fn write_executable(path: &Path, exit_code: u8) {
-        fs::write(path, format!("#!/bin/sh\n[ \"$1\" = -version ] || exit 2\nexit {exit_code}\n")).expect("Write video tool test executable");
+        fs::write(
+            path,
+            format!("#!/bin/sh\n[ \"$1\" = -version ] || exit 2\nexit {exit_code}\n"),
+        )
+        .expect("Write video tool test executable");
         fs::set_permissions(path, fs::Permissions::from_mode(0o700)).expect("Allow executing video tool test fixture");
     }
 
@@ -308,22 +356,46 @@ mod tests {
         write_executable(&preferred, 0);
         write_executable(&alternate, 0);
         assert_eq!(
-            search_executable("ffprobe", None, Some(path_dir.path().as_os_str()), [fallback.path().to_path_buf()]).unwrap(),
+            search_executable(
+                "ffprobe",
+                None,
+                Some(path_dir.path().as_os_str()),
+                [fallback.path().to_path_buf()]
+            )
+            .unwrap(),
             preferred
         );
 
         write_executable(&preferred, 1);
         assert_eq!(
-            search_executable("ffprobe", None, Some(path_dir.path().as_os_str()), [fallback.path().to_path_buf()]).unwrap(),
+            search_executable(
+                "ffprobe",
+                None,
+                Some(path_dir.path().as_os_str()),
+                [fallback.path().to_path_buf()]
+            )
+            .unwrap(),
             alternate
         );
     }
 
     #[test]
     fn availability_from_probes() {
-        assert_eq!(FfmpegAvailability::from_probes(true, true), FfmpegAvailability::Available);
-        assert_eq!(FfmpegAvailability::from_probes(false, true), FfmpegAvailability::MissingFfmpeg);
-        assert_eq!(FfmpegAvailability::from_probes(true, false), FfmpegAvailability::MissingFfprobe);
-        assert_eq!(FfmpegAvailability::from_probes(false, false), FfmpegAvailability::MissingFfmpegAndFfprobe);
+        assert_eq!(
+            FfmpegAvailability::from_probes(true, true),
+            FfmpegAvailability::Available
+        );
+        assert_eq!(
+            FfmpegAvailability::from_probes(false, true),
+            FfmpegAvailability::MissingFfmpeg
+        );
+        assert_eq!(
+            FfmpegAvailability::from_probes(true, false),
+            FfmpegAvailability::MissingFfprobe
+        );
+        assert_eq!(
+            FfmpegAvailability::from_probes(false, false),
+            FfmpegAvailability::MissingFfmpegAndFfprobe
+        );
     }
 }

@@ -6,10 +6,10 @@ pub use similario_core::VideoSignature;
 
 /// Read the same visual signature used by Similar Videos.
 pub fn visual_signature(path: &std::path::Path) -> Result<VideoSignature, String> {
-    use std::sync::Arc;
-    use std::sync::atomic::AtomicBool;
+    use std::sync::{Arc, atomic::AtomicBool};
     let stop = Arc::new(AtomicBool::new(false));
-    VideoSignature::from_path(path, &similario_core::SignatureConfig::default(), &stop).map_err(|error| error.to_string())
+    VideoSignature::from_path(path, &similario_core::SignatureConfig::default(), &stop)
+        .map_err(|error| error.to_string())
 }
 
 /// Group video signatures using the Similar Videos visual comparison.
@@ -23,17 +23,17 @@ pub fn visual_similarity_groups(signatures: &[VideoSignature]) -> Vec<Vec<std::p
 #[cfg(test)]
 mod tests;
 
-use std::collections::BTreeMap;
-use std::ops::RangeInclusive;
-use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::{
+    collections::BTreeMap,
+    ops::RangeInclusive,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 use rusty_chromaprint::Configuration;
 use serde::{Deserialize, Serialize};
 
-use crate::common::model::FileEntry;
-use crate::common::tool_data::CommonToolData;
-use crate::common::traits::ResultEntry;
+use crate::common::{model::FileEntry, tool_data::CommonToolData, traits::ResultEntry};
 
 pub const MAX_TOLERANCE: i32 = 20;
 

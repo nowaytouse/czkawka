@@ -2,12 +2,14 @@ mod fs;
 #[cfg(test)]
 mod tests;
 
-use std::collections::HashSet;
-use std::ffi::OsStr;
-use std::fs::{self as std_fs, File};
-use std::io::{self, Read, Write};
-use std::os::unix::fs::MetadataExt;
-use std::path::{Component, Path, PathBuf};
+use std::{
+    collections::HashSet,
+    ffi::OsStr,
+    fs::{self as std_fs, File},
+    io::{self, Read, Write},
+    os::unix::fs::MetadataExt,
+    path::{Component, Path, PathBuf},
+};
 
 use rustix::fs::FileType;
 use serde::{Deserialize, Serialize};
@@ -60,7 +62,9 @@ impl Target {
             return Err(invalid(crate::flk!("privacy_err_root")));
         }
         let root_id = Identity::of(&root_dir.metadata()?);
-        let backup_parent = backup.parent().ok_or_else(|| invalid(crate::flk!("privacy_err_backup_folder")))?;
+        let backup_parent = backup
+            .parent()
+            .ok_or_else(|| invalid(crate::flk!("privacy_err_backup_folder")))?;
         let (backup_dir, parents) = absolute_dir(backup_parent)?;
         if parents.contains(&root_id) {
             return Err(invalid(crate::flk!("privacy_err_outside")));
@@ -87,7 +91,10 @@ impl Target {
         let (_, root_chain) = absolute_dir(&self.path)?;
         let (_, backup_chain) = absolute_dir(&self.backup_parent)?;
         let backup_id = Identity::of(&self.backup_dir.metadata()?);
-        if root_chain.last() != Some(&self.root_id) || backup_chain.last() != Some(&backup_id) || backup_chain.contains(&self.root_id) {
+        if root_chain.last() != Some(&self.root_id)
+            || backup_chain.last() != Some(&backup_id)
+            || backup_chain.contains(&self.root_id)
+        {
             return Err(invalid(crate::flk!("privacy_err_target_changed")));
         }
         for blocked in protected {
@@ -100,18 +107,26 @@ impl Target {
                         let parent = if is_directory {
                             canonical.as_path()
                         } else {
-                            canonical.parent().ok_or_else(|| invalid(crate::flk!("privacy_err_invalid_protected")))?
+                            canonical
+                                .parent()
+                                .ok_or_else(|| invalid(crate::flk!("privacy_err_invalid_protected")))?
                         };
                         let (_, ancestors) = absolute_dir(parent)?;
                         let blocked_id = Identity::of(&metadata);
-                        let overlaps_root = ancestors.contains(&self.root_id) || (existing == blocked && is_directory && root_chain.contains(&blocked_id));
-                        let backup_protected = blocked == self.backup_parent.join(&self.backup_name) || (existing == blocked && is_directory && backup_chain.contains(&blocked_id));
+                        let overlaps_root = ancestors.contains(&self.root_id)
+                            || (existing == blocked && is_directory && root_chain.contains(&blocked_id));
+                        let backup_protected = blocked == self.backup_parent.join(&self.backup_name)
+                            || (existing == blocked && is_directory && backup_chain.contains(&blocked_id));
                         if overlaps_root || backup_protected {
                             return Err(invalid(crate::flk!("privacy_err_protected")));
                         }
                         break;
                     }
-                    Err(e) if e.kind() == io::ErrorKind::NotFound => existing = existing.parent().ok_or_else(|| invalid(crate::flk!("privacy_err_protection_path")))?,
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                        existing = existing
+                            .parent()
+                            .ok_or_else(|| invalid(crate::flk!("privacy_err_protection_path")))?;
+                    }
                     Err(e) => return Err(e),
                 }
             }
@@ -121,13 +136,19 @@ impl Target {
 
     pub(super) fn plan(&self) -> io::Result<Plan> {
         if kind(&self.backup_dir, self.backup_name.as_ref())?.is_some() {
-            return Err(io::Error::new(io::ErrorKind::AlreadyExists, crate::flk!("privacy_err_backup_exists")));
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                crate::flk!("privacy_err_backup_exists"),
+            ));
         }
         let mut random = File::open("/dev/urandom")?;
         let mut entries = Vec::new();
         let mut aliases = HashSet::new();
         self.walk(|directory, folder, name| {
-            let original = name.to_str().ok_or_else(|| invalid(crate::flk!("privacy_err_utf8")))?.to_owned();
+            let original = name
+                .to_str()
+                .ok_or_else(|| invalid(crate::flk!("privacy_err_utf8")))?
+                .to_owned();
             if is_alias(&original) {
                 return Err(invalid(crate::flk!("privacy_err_already_hidden")));
             }
@@ -193,7 +214,10 @@ impl Target {
     }
 
     pub(super) fn save(&self, plan: Plan) -> io::Result<Plan> {
-        let mut backup = Backup { checksum: checksum(&plan)?, plan };
+        let mut backup = Backup {
+            checksum: checksum(&plan)?,
+            plan,
+        };
         let mut writer = fs::create_backup(&self.backup_dir, self.backup_name.as_ref())?;
         serde_json::to_writer(&mut writer, &backup)?;
         writer.flush()?;
@@ -222,7 +246,9 @@ impl Target {
     }
 
     pub(super) fn run(&self, plan: &Plan, restore: bool) -> io::Result<usize> {
-        let receipt = plan.receipt.ok_or_else(|| invalid(crate::flk!("privacy_err_backup_changed")))?;
+        let receipt = plan
+            .receipt
+            .ok_or_else(|| invalid(crate::flk!("privacy_err_backup_changed")))?;
         self.verify_backup(receipt)?;
         let same_tree = self.root_id == plan.root;
         if !restore && !same_tree {
@@ -234,12 +260,18 @@ impl Target {
         let verified = plan
             .entries
             .iter()
-            .map(|entry| self.verify(entry, same_tree, restore).map_err(|error| entry.error(&error)))
+            .map(|entry| {
+                self.verify(entry, same_tree, restore)
+                    .map_err(|error| entry.error(&error))
+            })
             .collect::<io::Result<Vec<_>>>()?;
         let mut changed = 0;
         for (entry, stamp) in plan.entries.iter().zip(verified) {
             self.verify_backup(receipt)?;
-            changed += usize::from(self.apply_entry(entry, stamp, restore).map_err(|error| entry.error(&error))?);
+            changed += usize::from(
+                self.apply_entry(entry, stamp, restore)
+                    .map_err(|error| entry.error(&error))?,
+            );
         }
         if !restore {
             self.check_layout(plan, true)?;
@@ -277,7 +309,11 @@ impl Target {
 
     fn locate<'a>(&self, entry: &'a Entry, restore: bool) -> io::Result<(File, &'a OsStr, &'a OsStr, bool)> {
         let directory = relative_dir(&self.root, &entry.folder)?;
-        let (source, dest) = if restore { (&entry.opaque, &entry.original) } else { (&entry.original, &entry.opaque) };
+        let (source, dest) = if restore {
+            (&entry.opaque, &entry.original)
+        } else {
+            (&entry.original, &entry.opaque)
+        };
         let source = OsStr::new(source);
         let dest = OsStr::new(dest);
         let (name, pending) = match (kind(&directory, source)?, kind(&directory, dest)?) {
@@ -291,7 +327,14 @@ impl Target {
 
 impl Entry {
     fn error(&self, error: &io::Error) -> io::Error {
-        io::Error::new(error.kind(), crate::flk!("privacy_err_item", name = self.opaque.as_str(), reason = error.to_string()))
+        io::Error::new(
+            error.kind(),
+            crate::flk!(
+                "privacy_err_item",
+                name = self.opaque.as_str(),
+                reason = error.to_string()
+            ),
+        )
     }
 }
 
@@ -303,7 +346,10 @@ impl Plan {
     fn validate(&self) -> io::Result<()> {
         let mut paths = HashSet::new();
         for entry in &self.entries {
-            if !entry.folder.components().all(|part| matches!(part, Component::Normal(_)))
+            if !entry
+                .folder
+                .components()
+                .all(|part| matches!(part, Component::Normal(_)))
                 || !valid_component(entry.original.as_ref())
                 || is_alias(&entry.original)
                 || !is_alias(&entry.opaque)

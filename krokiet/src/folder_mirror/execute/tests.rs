@@ -1,5 +1,7 @@
-use super::super::plan::{build_plan, build_plan_for};
-use super::*;
+use super::{
+    super::plan::{build_plan, build_plan_for},
+    *,
+};
 
 struct Fixture {
     _temp: tempfile::TempDir,
@@ -43,14 +45,23 @@ fn mirrors_existing_names_and_archives_extras_with_recovery_record() {
     assert!(!f.a.join("old").exists());
     assert!(f.a.join("new/empty").is_dir());
     assert!(result.archive.join("files/empty-extra").is_dir());
-    assert_eq!(fs::read_to_string(result.archive.join("files/old/deep/extra.jpg")).unwrap(), "archive me");
+    assert_eq!(
+        fs::read_to_string(result.archive.join("files/old/deep/extra.jpg")).unwrap(),
+        "archive me"
+    );
     assert!(result.archive.join("plan.json").is_file());
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         assert_eq!(fs::metadata(&result.archive).unwrap().permissions().mode() & 0o077, 0);
     }
-    assert_eq!(fs::read_to_string(result.archive.join("completed.jsonl")).unwrap().lines().count(), result.completed);
+    assert_eq!(
+        fs::read_to_string(result.archive.join("completed.jsonl"))
+            .unwrap()
+            .lines()
+            .count(),
+        result.completed
+    );
     assert_eq!(result.missing, 1);
 }
 
@@ -94,9 +105,15 @@ fn grouped_trash_round_trip_on_macos() {
     let result = apply(&plan, &[], &HashSet::new()).unwrap();
     let batch = result.trash_batch.unwrap();
     let path = home::home_dir().unwrap().join(".Trash").join(batch);
-    assert_eq!(fs::read(path.join("extras/receipt")).unwrap(), b"Krokiet synthetic trash test");
+    assert_eq!(
+        fs::read(path.join("extras/receipt")).unwrap(),
+        b"Krokiet synthetic trash test"
+    );
     rename_exclusive(&path, &f.c.join("restored")).unwrap();
-    assert_eq!(fs::read(f.c.join("restored/extras/receipt")).unwrap(), b"Krokiet synthetic trash test");
+    assert_eq!(
+        fs::read(f.c.join("restored/extras/receipt")).unwrap(),
+        b"Krokiet synthetic trash test"
+    );
 }
 
 #[test]
@@ -164,7 +181,12 @@ fn blake3_disambiguates_names_only_for_unique_matching_content() {
     let before = EntryStamp::read(&changed).unwrap();
     let mtime = fs::metadata(&changed).unwrap().modified().unwrap();
     fs::write(&changed, b"other").unwrap();
-    fs::File::options().write(true).open(&changed).unwrap().set_modified(mtime).unwrap();
+    fs::File::options()
+        .write(true)
+        .open(&changed)
+        .unwrap()
+        .set_modified(mtime)
+        .unwrap();
     assert_eq!(EntryStamp::read(&changed).unwrap(), before);
     assert!(apply(&hashed, &[], &HashSet::new()).is_err());
     assert_eq!(fs::read_dir(&f.c).unwrap().count(), 0);
@@ -176,8 +198,12 @@ fn blake3_disambiguates_names_only_for_unique_matching_content() {
     assert_eq!(fs::read(f.a.join("layout/same.jpg")).unwrap(), b"match");
     assert_eq!(fs::read(f.a.join("tie1/same.jpg")).unwrap(), b"repeat");
     assert_eq!(fs::read(f.a.join("unmatched/same.jpg")).unwrap(), b"source only");
-    let receipt: serde_json::Value = serde_json::from_reader(fs::File::open(report.archive.join("plan.json")).unwrap()).unwrap();
-    assert_eq!(receipt["source_blake3"]["picked/same.jpg"], receipt["template_blake3"]["layout/same.jpg"]);
+    let receipt: serde_json::Value =
+        serde_json::from_reader(fs::File::open(report.archive.join("plan.json")).unwrap()).unwrap();
+    assert_eq!(
+        receipt["source_blake3"]["picked/same.jpg"],
+        receipt["template_blake3"]["layout/same.jpg"]
+    );
 }
 
 #[test]

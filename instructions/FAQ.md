@@ -5,9 +5,9 @@ It is derived from hundreds of real user reports and is updated alongside the pr
 
 ## Related Documentation
 
-- [Instruction_Krokiet.md](Instruction_Krokiet.md) - full guide for the Krokiet GUI (recommended frontend)
-- [Instruction_CLI.md](Instruction_CLI.md) - full guide for the command-line interface
-- [Instruction_Core.md](Instruction_Core.md) - internals: algorithms, cache, configuration format
+- [INSTRUCTION_KROKIET.md](INSTRUCTION_KROKIET.md) - full guide for the Krokiet GUI (recommended frontend)
+- [INSTRUCTION_CLI.md](INSTRUCTION_CLI.md) - full guide for the command-line interface
+- [INSTRUCTION_CORE.md](INSTRUCTION_CORE.md) - internals: algorithms, cache, configuration format
 
 ---
 
@@ -300,8 +300,8 @@ Check these settings:
 Supported: JPEG, PNG, BMP, TIFF, WebP, TGA, plus the less common FF (Farbfeld), QOI, EXR, and JXL. (These are the extensions the Similar Images tool actually enumerates.)
 
 Also built in (pure-Rust decoders, no extra libraries):
-- **HEIC/HEIF** and **AVIF**: decoded by `imgalifier-heif` and `imgalifier-avif`.
-- **RAW** (CR2, NEF, ARW, etc.): RAW support is **always built in** via the pure-Rust `rawler` library, no extra library or special build is needed. Rawler reads the EXIF orientation of the file itself. Cameras that rawler does not know yet are reported as an error.
+- **HEIC/HEIF** and **AVIF**: decoded by `imagia`.
+- **RAW** (CR2, NEF, ARW, etc.): RAW support is **always built in** via the pure-Rust `imagia` library (which uses `rawler`), no extra library or special build is needed. It reads the EXIF orientation of the file itself. Cameras that rawler does not know yet are reported as an error.
 
 ### Q: Can Similar Images find duplicates across different image formats (e.g., JPEG vs WebP vs PNG)?
 

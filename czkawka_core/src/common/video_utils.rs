@@ -1,20 +1,20 @@
-use std::fs;
-use std::path::{Path, PathBuf};
-use std::process::Stdio;
-use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
-use std::time::SystemTime;
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::Stdio,
+    sync::{Arc, atomic::AtomicBool},
+    time::SystemTime,
+};
 
 use blake3::Hasher;
-use image::{GenericImage, RgbImage};
+use imagia::{ColorType, Encode, Image, Subsampling};
 use serde::{Deserialize, Serialize};
 
-use crate::common::consts::VIDEO_RESOLUTION_LIMIT;
-use crate::common::ffmpeg_utils::VideoTool;
-use crate::common::progress_stop_handler::check_if_stop_received;
-use crate::flc;
-use crate::helpers::ffprobe::ffprobe;
-use crate::helpers::long_operation_watcher::run_with_long_operation_warnings;
+use crate::{
+    common::{consts::VIDEO_RESOLUTION_LIMIT, ffmpeg_utils::VideoTool, progress_stop_handler::check_if_stop_received},
+    flc,
+    helpers::{ffprobe::ffprobe, long_operation_watcher::run_with_long_operation_warnings},
+};
 
 pub const VIDEO_THUMBNAILS_SUBFOLDER: &str = "video_thumbnails";
 
@@ -40,7 +40,11 @@ impl VideoMetadata {
             metadata.duration = Some(d);
         }
 
-        if let Some(stream) = info.streams.into_iter().find(|s| s.codec_type.as_deref() == Some("video")) {
+        if let Some(stream) = info
+            .streams
+            .into_iter()
+            .find(|s| s.codec_type.as_deref() == Some("video"))
+        {
             metadata.codec = stream.codec_name;
 
             if let Some(bit_rate_str) = stream.bit_rate.or(info.format.bit_rate)
@@ -53,7 +57,11 @@ impl VideoMetadata {
                 && w >= 0
             {
                 if w > VIDEO_RESOLUTION_LIMIT as i64 {
-                    return Err(flc!("core_video_width_exceeds_limit", width = w, limit = VIDEO_RESOLUTION_LIMIT));
+                    return Err(flc!(
+                        "core_video_width_exceeds_limit",
+                        width = w,
+                        limit = VIDEO_RESOLUTION_LIMIT
+                    ));
                 }
                 metadata.width = Some(w as u32);
             }
@@ -61,7 +69,11 @@ impl VideoMetadata {
                 && h >= 0
             {
                 if h > VIDEO_RESOLUTION_LIMIT as i64 {
-                    return Err(flc!("core_video_height_exceeds_limit", height = h, limit = VIDEO_RESOLUTION_LIMIT));
+                    return Err(flc!(
+                        "core_video_height_exceeds_limit",
+                        height = h,
+                        limit = VIDEO_RESOLUTION_LIMIT
+                    ));
                 }
                 metadata.height = Some(h as u32);
             }
@@ -100,10 +112,17 @@ impl VideoMetadata {
     }
 }
 
-pub(crate) fn extract_frame_ffmpeg(video_path: &Path, timestamp: f32, max_values: Option<(u32, u32)>) -> Result<RgbImage, String> {
+pub(crate) fn extract_frame_ffmpeg(
+    video_path: &Path,
+    timestamp: f32,
+    max_values: Option<(u32, u32)>,
+) -> Result<Image, String> {
     // This function returns strange status 234, when path contains non default UTF-8 characters, not sure why
     if !video_path.exists() {
-        return Err(flc!("core_video_file_does_not_exist", path = video_path.to_string_lossy()));
+        return Err(flc!(
+            "core_video_file_does_not_exist",
+            path = video_path.to_string_lossy()
+        ));
     }
 
     let mut command = VideoTool::Ffmpeg
@@ -111,10 +130,17 @@ pub(crate) fn extract_frame_ffmpeg(video_path: &Path, timestamp: f32, max_values
         .map_err(|error| flc!("core_failed_to_execute_ffmpeg", reason = error.to_string()))?;
     let command_mut = &mut command;
 
-    command_mut.arg("-threads").arg("1").arg("-ss").arg(timestamp.to_string()).arg("-i").arg(video_path);
+    command_mut
+        .arg("-threads")
+        .arg("1")
+        .arg("-ss")
+        .arg(timestamp.to_string())
+        .arg("-i")
+        .arg(video_path);
 
     if let Some((max_width, max_height)) = max_values {
-        let vf_filter = format!("scale='min({max_width},iw)':'min({max_height},ih)':force_original_aspect_ratio=decrease");
+        let vf_filter =
+            format!("scale='min({max_width},iw)':'min({max_height},ih)':force_original_aspect_ratio=decrease");
         command_mut.arg("-vf").arg(&vf_filter);
     }
 
@@ -134,11 +160,13 @@ pub(crate) fn extract_frame_ffmpeg(video_path: &Path, timestamp: f32, max_values
     // single broken/odd file; the shared watcher logs a warning past the time thresholds
     // so it is visible in the logs instead of silently freezing the whole scan.
     let key = video_path.to_string_lossy();
-    let output =
-        run_with_long_operation_warnings("ffmpeg_frame_extraction", &key, || command_mut.output()).map_err(|e| flc!("core_failed_to_execute_ffmpeg", reason = e.to_string()))?;
+    let output = run_with_long_operation_warnings("ffmpeg_frame_extraction", &key, || command_mut.output())
+        .map_err(|e| flc!("core_failed_to_execute_ffmpeg", reason = e.to_string()))?;
 
     if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr).replace("\r\n", "\n").replace("\n", " ");
+        let stderr = String::from_utf8_lossy(&output.stderr)
+            .replace("\r\n", "\n")
+            .replace("\n", " ");
         return Err(flc!(
             "core_ffmpeg_failed_with_status",
             status = output.status.to_string(),
@@ -147,9 +175,52 @@ pub(crate) fn extract_frame_ffmpeg(video_path: &Path, timestamp: f32, max_values
         ));
     }
 
-    let img = image::load_from_memory(&output.stdout).map_err(|e| flc!("core_failed_to_load_image_frame", reason = e.to_string()))?;
+    let img =
+        imagia::decode(&output.stdout).map_err(|e| flc!("core_failed_to_load_image_frame", reason = e.to_string()))?;
 
-    Ok(img.into_rgb8())
+    let (width, height) = (img.width(), img.height());
+    Image::from_u8(width, height, ColorType::Rgb, img.to_rgb8())
+        .map_err(|e| flc!("core_failed_to_load_image_frame", reason = e.to_string()))
+}
+
+fn build_thumbnail_grid(tiles: &[Image], tiles_per_side: usize) -> Result<Image, String> {
+    let first = tiles.first().ok_or("No frames to build the thumbnail from")?;
+    let (tile_width, tile_height) = (first.width() as usize, first.height() as usize);
+    let row_bytes = tile_width * 3;
+    let tile_rows = tiles
+        .iter()
+        .map(|tile| {
+            tile.as_u8()
+                .map(|samples| samples.chunks_exact(row_bytes).collect::<Vec<_>>())
+                .ok_or("Frame is not an 8-bit image")
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+
+    let mut grid = Vec::with_capacity(row_bytes * tiles_per_side * tile_height * tiles_per_side);
+    for tiles_in_row in tile_rows.chunks(tiles_per_side) {
+        for y in 0..tile_height {
+            for tile in tiles_in_row {
+                grid.extend_from_slice(tile.get(y).ok_or("Frame has fewer rows than expected")?);
+            }
+        }
+    }
+    Image::from_u8(
+        (tile_width * tiles_per_side) as u32,
+        (tile_height * tiles_per_side) as u32,
+        ColorType::Rgb,
+        grid,
+    )
+    .map_err(|e| e.to_string())
+}
+
+fn save_thumbnail(image: &Image, path: &Path) -> Result<(), String> {
+    let bytes = image
+        .encode(Encode::Jpeg {
+            quality: 80,
+            subsampling: Subsampling::S420,
+        })
+        .map_err(|e| e.to_string())?;
+    fs::write(path, bytes).map_err(|e| e.to_string())
 }
 
 pub fn generate_thumbnail(
@@ -167,7 +238,13 @@ pub fn generate_thumbnail(
     let mut hasher = Hasher::new();
 
     if generate_grid_instead_of_single {
-        hasher.update(format!("{size}___{modified_date}___{}___GRID_{thumbnail_grid_tiles_per_side}", video_path.to_string_lossy()).as_bytes());
+        hasher.update(
+            format!(
+                "{size}___{modified_date}___{}___GRID_{thumbnail_grid_tiles_per_side}",
+                video_path.to_string_lossy()
+            )
+            .as_bytes(),
+        );
     } else {
         hasher.update(
             format!(
@@ -182,7 +259,9 @@ pub fn generate_thumbnail(
     let thumbnail_path = thumbnails_dir.join(thumbnail_filename);
 
     if thumbnail_path.exists() {
-        let _ = fs::set_times(&thumbnail_path, fs::FileTimes::new().set_modified(SystemTime::now()));
+        if let Err(error) = fs::set_times(&thumbnail_path, fs::FileTimes::new().set_modified(SystemTime::now())) {
+            log::trace!("Failed to refresh mtime of {}: {error}", thumbnail_path.display());
+        }
         return Ok(Some(thumbnail_path));
     }
 
@@ -191,7 +270,9 @@ pub fn generate_thumbnail(
     }
 
     let seek_time = duration.map_or(5.0, |d| d * (thumbnail_video_percentage_from_start as f64) / 100.0);
-    let duration_per_tile_items = duration.map_or(0.5, |d| d / (thumbnail_grid_tiles_per_side * thumbnail_grid_tiles_per_side + 2) as f64);
+    let duration_per_tile_items = duration.map_or(0.5, |d| {
+        d / (thumbnail_grid_tiles_per_side * thumbnail_grid_tiles_per_side + 2) as f64
+    });
 
     let max_height = 1080 / thumbnail_grid_tiles_per_side as u32;
     let max_width = 1920 / thumbnail_grid_tiles_per_side as u32;
@@ -210,40 +291,60 @@ pub fn generate_thumbnail(
                 Ok(img) => imgs.push(img),
                 Err(e) => {
                     let _ = fs::write(&thumbnail_path, b"");
-                    return Err(flc!("core_failed_to_extract_frame", time = ft, file = video_path.to_string_lossy(), reason = e));
+                    return Err(flc!(
+                        "core_failed_to_extract_frame",
+                        time = ft,
+                        file = video_path.to_string_lossy(),
+                        reason = e
+                    ));
                 }
             }
         }
-        assert_eq!(imgs.len(), (thumbnail_grid_tiles_per_side * thumbnail_grid_tiles_per_side) as usize);
-
-        let first_img = &imgs.first().expect("Cannot be empty here, because at least tiles_size^2 images are extracted");
-
-        if imgs.iter().any(|img| img.height() != first_img.height() || img.width() != first_img.width()) {
-            let _ = fs::write(&thumbnail_path, b"");
-            return Err(flc!("core_failed_to_generate_thumbnail_frames_different_dimensions", file = video_path.to_string_lossy()));
-        }
-        let mut new_thumbnail = RgbImage::new(
-            first_img.width() * thumbnail_grid_tiles_per_side as u32,
-            first_img.height() * thumbnail_grid_tiles_per_side as u32,
+        assert_eq!(
+            imgs.len(),
+            (thumbnail_grid_tiles_per_side * thumbnail_grid_tiles_per_side) as usize
         );
-        for (idx, img) in imgs.iter().enumerate() {
-            let x = (idx % thumbnail_grid_tiles_per_side as usize) as u32 * img.width();
-            let y = (idx / thumbnail_grid_tiles_per_side as usize) as u32 * img.height();
-            new_thumbnail
-                .copy_from(img, x, y)
-                .map_err(|e| flc!("core_failed_to_generate_thumbnail", file = video_path.to_string_lossy(), reason = e.to_string()))?;
-        }
 
-        if let Err(e) = new_thumbnail.save(&thumbnail_path) {
+        let first_img = &imgs
+            .first()
+            .expect("Cannot be empty here, because at least tiles_size^2 images are extracted");
+
+        if imgs
+            .iter()
+            .any(|img| img.height() != first_img.height() || img.width() != first_img.width())
+        {
             let _ = fs::write(&thumbnail_path, b"");
-            return Err(flc!("core_failed_to_save_thumbnail", file = video_path.to_string_lossy(), reason = e.to_string()));
+            return Err(flc!(
+                "core_failed_to_generate_thumbnail_frames_different_dimensions",
+                file = video_path.to_string_lossy()
+            ));
+        }
+        let new_thumbnail = build_thumbnail_grid(&imgs, thumbnail_grid_tiles_per_side as usize).map_err(|e| {
+            flc!(
+                "core_failed_to_generate_thumbnail",
+                file = video_path.to_string_lossy(),
+                reason = e
+            )
+        })?;
+
+        if let Err(e) = save_thumbnail(&new_thumbnail, &thumbnail_path) {
+            let _ = fs::write(&thumbnail_path, b"");
+            return Err(flc!(
+                "core_failed_to_save_thumbnail",
+                file = video_path.to_string_lossy(),
+                reason = e
+            ));
         }
     } else {
         match extract_frame_ffmpeg(video_path, seek_time as f32, Some((max_width, max_height))) {
             Ok(img) => {
-                if let Err(e) = img.save(&thumbnail_path) {
+                if let Err(e) = save_thumbnail(&img, &thumbnail_path) {
                     let _ = fs::write(&thumbnail_path, b"");
-                    return Err(flc!("core_failed_to_save_thumbnail", file = video_path.to_string_lossy(), reason = e.to_string()));
+                    return Err(flc!(
+                        "core_failed_to_save_thumbnail",
+                        file = video_path.to_string_lossy(),
+                        reason = e
+                    ));
                 }
             }
             Err(e) => {

@@ -6,6 +6,7 @@ members = [
     "krokiet",
 ]
 exclude = [
+    "vendor/jxl-jbr",
     "misc/test_read_perf",
     "misc/test_image_perf",
     "misc/test_compilation_speed_size",
@@ -29,7 +30,9 @@ fontique = { version = "0.12.*", default-features = false, features = ["fontconf
 # Temporary solution for spamming mouse events in Slint
 # Even with workaround, performance is quite low in specific cases in Cedinia
 #o
-#[patch.crates-io]
+[patch.crates-io]
+# Preserve JPEG comments and subsampled progressive scan geometry (see vendor/jxl-jbr/MFB-PATCH.md).
+jxl-jbr = { path = "vendor/jxl-jbr" }
 #slint = { path = "/home/rafal/test/slint/api/rs/slint" }
 #slint-build = { path = "/home/rafal/test/slint/api/rs/build" }
 #fontique = { path = "/home/rafal/test/slint/parley/fontique" }

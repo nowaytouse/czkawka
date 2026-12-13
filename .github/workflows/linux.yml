@@ -7,12 +7,17 @@ on:
     branches: [ master, all-features ]
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.head.repo.full_name != github.repository && github.event.pull_request.number || github.run_id) || github.ref_name }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' && github.ref != 'refs/heads/main' }}
+
 env:
   CARGO_TERM_COLOR: always
   CZKAWKA_OFFICIAL_BUILD: ${{ vars.CZKAWKA_OFFICIAL_BUILD }}
 
 jobs:
   linux-all:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-26.04
     strategy:
       fail-fast: false
@@ -219,6 +224,7 @@ jobs:
   # https://github.com/slint-ui/slint/issues/7586
   # https://github.com/rust-windowing/winit/issues/1818
   linux-cli-musl:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -278,7 +284,7 @@ jobs:
 
   ### 32 bit CLI and Krokiet Release and Debug
   linux-all-debug-32bit:
-    if: ${{ github.ref != 'refs/heads/master' }}
+    if: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository) && (github.ref != 'refs/heads/master') }}
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -310,7 +316,7 @@ jobs:
             linux_krokiet_32bit
 
   linux-stability:
-    if: ${{ github.ref == 'refs/heads/master' }} # Runs only in master, because it is really time consuming
+    if: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository) && (github.ref == 'refs/heads/master') }} # Runs only in master, because it is really time consuming
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -346,6 +352,7 @@ jobs:
           bash misc/compare_files.sh
 
   linux-tests:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -378,6 +385,7 @@ jobs:
           if-no-files-found: ignore
 
   linux-regression-tests-on-minimal-rust-version:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-26.04
     env:
       RUSTUP_TOOLCHAIN: 1.100.0
@@ -406,7 +414,7 @@ jobs:
           target/release/ci_tester target/debug/czkawka_cli
 
   android:
-    if: ${{ github.ref == 'refs/heads/master' }}
+    if: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository) && (github.ref == 'refs/heads/master') }}
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

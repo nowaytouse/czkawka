@@ -30,12 +30,14 @@ fn replica_copies_template_and_archives_every_old_type_without_modifying_b() {
         rows.iter()
             .any(|row| row[0] == saved && row[1] == "A/changed" && row[3] == plan.source_hashes[Path::new("changed")])
     );
-    assert!(
-        rows.iter()
-            .any(|row| row[0] == replacement && row[1] == "B/changed" && row[3] == plan.template_hashes[Path::new("changed")])
-    );
+    assert!(rows.iter().any(|row| row[0] == replacement
+        && row[1] == "B/changed"
+        && row[3] == plan.template_hashes[Path::new("changed")]));
     assert!(rows.iter().any(|row| row[0] == extra && row[1] == "A/extra"));
-    assert_eq!(plan.archive_files, ["changed", "extra", "flat", "tree/nested/old"].map(PathBuf::from));
+    assert_eq!(
+        plan.archive_files,
+        ["changed", "extra", "flat", "tree/nested/old"].map(PathBuf::from)
+    );
     assert_eq!(fs::read_dir(&f.c).unwrap().count(), 0);
     let equal = EntryStamp::read(&f.a.join("equal")).unwrap();
     let report = apply(&plan, &[], &HashSet::new()).unwrap();
@@ -55,9 +57,13 @@ fn replica_copies_template_and_archives_every_old_type_without_modifying_b() {
     ] {
         assert_eq!(fs::read(backup.join(path)).unwrap(), data);
     }
-    let receipt: serde_json::Value = serde_json::from_reader(fs::File::open(report.archive.join("plan.json")).unwrap()).unwrap();
+    let receipt: serde_json::Value =
+        serde_json::from_reader(fs::File::open(report.archive.join("plan.json")).unwrap()).unwrap();
     assert_eq!(receipt["mode"], "replica");
-    assert_ne!(receipt["source_blake3"]["changed"], receipt["template_blake3"]["changed"]);
+    assert_ne!(
+        receipt["source_blake3"]["changed"],
+        receipt["template_blake3"]["changed"]
+    );
     let journal = fs::read_to_string(report.archive.join("completed.jsonl")).unwrap();
     assert_eq!(journal.lines().count(), report.completed);
     assert!(journal.contains("copy_template"));
@@ -76,7 +82,12 @@ fn stale_template_with_identical_size_and_time_or_protected_copy_is_refused_befo
     assert!(apply(&plan, &[], &HashSet::from([f.a.join("missing")])).is_err());
     let modified = fs::metadata(&template).unwrap().modified().unwrap();
     fs::write(&template, b"edit").unwrap();
-    fs::File::options().write(true).open(&template).unwrap().set_modified(modified).unwrap();
+    fs::File::options()
+        .write(true)
+        .open(&template)
+        .unwrap()
+        .set_modified(modified)
+        .unwrap();
     assert!(apply(&plan, &[], &HashSet::new()).is_err());
     assert!(!f.a.join("missing").exists());
     assert_eq!(fs::read_dir(&f.c).unwrap().count(), 0);
@@ -171,7 +182,12 @@ fn unreachable_template_or_changed_source_stops_without_making_a_copy() {
     fs::rename(f.c.join("moved-template"), &f.b).unwrap();
     let stamp = fs::metadata(&source).unwrap().modified().unwrap();
     fs::write(&source, b"different").unwrap();
-    fs::File::options().write(true).open(&source).unwrap().set_modified(stamp).unwrap();
+    fs::File::options()
+        .write(true)
+        .open(&source)
+        .unwrap()
+        .set_modified(stamp)
+        .unwrap();
     let files = f.c.join("files");
     fs::create_dir(&files).unwrap();
     assert!(copy_template(&plan, &files, &source, &f.a.join("file")).is_err());
@@ -202,7 +218,13 @@ fn copy_from_read_only_template_and_recover_after_destination_permission_loss() 
         assert!(error.to_string().contains("Stopped after 1 operations"));
         let records = fs::read_dir(&f.c).unwrap().next().unwrap().unwrap().path();
         assert_eq!(fs::read(records.join("files/extra")).unwrap(), b"recover me");
-        assert_eq!(fs::read_to_string(records.join("completed.jsonl")).unwrap().lines().count(), 1);
+        assert_eq!(
+            fs::read_to_string(records.join("completed.jsonl"))
+                .unwrap()
+                .lines()
+                .count(),
+            1
+        );
         assert!(!target.join("new").exists());
         let retry = replica(&f).unwrap();
         assert!(apply(&retry, &[], &HashSet::new()).unwrap().replica_verified);
@@ -211,7 +233,10 @@ fn copy_from_read_only_template_and_recover_after_destination_permission_loss() 
         fs::File::options().write(true).open(template.join("new")).unwrap();
     }
     assert_eq!(fs::read(target.join("new")).unwrap(), b"original template");
-    assert_eq!(fs::metadata(template.join("new")).unwrap().permissions().mode() & 0o777, 0o444);
+    assert_eq!(
+        fs::metadata(template.join("new")).unwrap().permissions().mode() & 0o777,
+        0o444
+    );
     fs::set_permissions(&template, fs::Permissions::from_mode(0o755)).unwrap();
 }
 
@@ -237,7 +262,13 @@ fn nonempty_resource_forks_in_either_tree_stop_replication_before_writes() {
     fs::write(f.b.join("file"), b"new").unwrap();
     let plan = replica(&f).unwrap();
     for path in [f.a.join("file"), f.b.join("file")] {
-        setxattr(&path, "com.apple.ResourceFork", b"generated fork contents", XattrFlags::empty()).unwrap();
+        setxattr(
+            &path,
+            "com.apple.ResourceFork",
+            b"generated fork contents",
+            XattrFlags::empty(),
+        )
+        .unwrap();
         let error = replica(&f).unwrap_err();
         assert!(error.to_string().contains("resource forks"), "{error}");
         assert!(apply(&plan, &[], &HashSet::new()).is_err());
@@ -250,8 +281,7 @@ fn nonempty_resource_forks_in_either_tree_stop_replication_before_writes() {
 #[cfg(unix)]
 #[test]
 fn replica_rejects_links_special_files_and_linked_root_components() {
-    use std::os::unix::fs::symlink;
-    use std::os::unix::net::UnixListener;
+    use std::os::unix::{fs::symlink, net::UnixListener};
     let f = fixture().unwrap();
     let alias = f.a.parent().unwrap().join("alias");
     symlink(&f.b, &alias).unwrap();

@@ -1,23 +1,29 @@
-use std::cell::RefCell;
-use std::path::Path;
-use std::rc::Rc;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::thread;
+use std::{
+    cell::RefCell,
+    path::Path,
+    rc::Rc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+    },
+    thread,
+};
 
-use czkawka_core::common::image::{ImgResizeOptions, get_dynamic_image_from_path, resize_image_exact};
-use czkawka_core::re_exported::FirFilterType;
-use image::GenericImageView;
-use little_exif::exif_tag::ExifTag;
-use little_exif::ifd::ExifTagGroup;
-use little_exif::metadata::Metadata;
+use czkawka_core::{
+    common::image::{ImgResizeOptions, load_image_from_path, resize_image_exact},
+    re_exported::ResizeFilter,
+};
+use little_exif::{exif_tag::ExifTag, ifd::ExifTagGroup, metadata::Metadata};
 use log::error;
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
-use crate::common::{IntDataSimilarImages, StrDataSimilarImages};
-use crate::connect_row_selection::checker::change_number_of_enabled_items;
-use crate::shared_models::SharedModels;
-use crate::{ActiveTab, Callabler, CompareImageData, GuiState, MainWindow, SingleMainListModel, flk};
+use crate::{
+    ActiveTab, Callabler, CompareImageData, GuiState, MainWindow, SingleMainListModel,
+    common::{IntDataSimilarImages, StrDataSimilarImages},
+    connect_row_selection::checker::change_number_of_enabled_items,
+    flk,
+    shared_models::SharedModels,
+};
 
 thread_local! {
     static CANCEL_TOKEN: RefCell<Arc<AtomicBool>> =
@@ -128,7 +134,11 @@ fn connect_compare_set_left(app: &MainWindow) {
         if idx >= images.row_count() {
             return;
         }
-        let path = images.row_data(idx).expect("compare_idx must be a valid index into compare_images").path.to_string();
+        let path = images
+            .row_data(idx)
+            .expect("compare_idx must be a valid index into compare_images")
+            .path
+            .to_string();
         gui_state.set_compare_left_idx(idx as i32);
         gui_state.set_compare_diff_image(slint::Image::default());
         if let Some(img) = load_full_image(&path) {
@@ -150,7 +160,11 @@ fn connect_compare_set_right(app: &MainWindow) {
         if idx >= images.row_count() {
             return;
         }
-        let path = images.row_data(idx).expect("compare_idx must be a valid index into compare_images").path.to_string();
+        let path = images
+            .row_data(idx)
+            .expect("compare_idx must be a valid index into compare_images")
+            .path
+            .to_string();
         gui_state.set_compare_right_idx(idx as i32);
         gui_state.set_compare_diff_image(slint::Image::default());
         if let Some(img) = load_full_image(&path) {
@@ -161,35 +175,41 @@ fn connect_compare_set_right(app: &MainWindow) {
 
 fn connect_compare_toggle_checkbox(app: &MainWindow) {
     let a = app.as_weak();
-    app.global::<Callabler>().on_compare_toggle_checkbox(move |compare_idx| {
-        let app = a.upgrade().expect("Failed to upgrade app");
-        let gui_state = app.global::<GuiState>();
-        let compare_idx = compare_idx as usize;
-        let images_model = gui_state.get_compare_images();
+    app.global::<Callabler>()
+        .on_compare_toggle_checkbox(move |compare_idx| {
+            let app = a.upgrade().expect("Failed to upgrade app");
+            let gui_state = app.global::<GuiState>();
+            let compare_idx = compare_idx as usize;
+            let images_model = gui_state.get_compare_images();
 
-        if compare_idx >= images_model.row_count() {
-            return;
-        }
+            if compare_idx >= images_model.row_count() {
+                return;
+            }
 
-        let item = images_model.row_data(compare_idx).expect("compare_idx must be a valid index into compare_images");
-        let flat_idx = item.flat_idx as usize;
-        let new_checked = !item.checked;
+            let item = images_model
+                .row_data(compare_idx)
+                .expect("compare_idx must be a valid index into compare_images");
+            let flat_idx = item.flat_idx as usize;
+            let new_checked = !item.checked;
 
-        let main_model = app.get_similar_images_model();
-        let mut main_row = main_model
-            .row_data(flat_idx)
-            .unwrap_or_else(|| panic!("flat_idx={flat_idx} out of bounds in similar_images_model (row_count={})", main_model.row_count()));
-        let old_main_checked = main_row.checked;
-        main_row.checked = new_checked;
-        main_model.set_row_data(flat_idx, main_row);
+            let main_model = app.get_similar_images_model();
+            let mut main_row = main_model.row_data(flat_idx).unwrap_or_else(|| {
+                panic!(
+                    "flat_idx={flat_idx} out of bounds in similar_images_model (row_count={})",
+                    main_model.row_count()
+                )
+            });
+            let old_main_checked = main_row.checked;
+            main_row.checked = new_checked;
+            main_model.set_row_data(flat_idx, main_row);
 
-        if old_main_checked != new_checked {
-            let delta: i64 = if new_checked { 1 } else { -1 };
-            change_number_of_enabled_items(&app, ActiveTab::SimilarImages, delta);
-        }
+            if old_main_checked != new_checked {
+                let delta: i64 = if new_checked { 1 } else { -1 };
+                change_number_of_enabled_items(&app, ActiveTab::SimilarImages, delta);
+            }
 
-        update_compare_checked(&gui_state, compare_idx, new_checked);
-    });
+            update_compare_checked(&gui_state, compare_idx, new_checked);
+        });
 }
 
 fn connect_compare_next_group(app: &MainWindow) {
@@ -255,11 +275,21 @@ fn connect_compare_compute_diff(app: &MainWindow) {
         let images = gui_state.get_compare_images();
 
         let left_path = images.row_data(left_idx).map_or_else(
-            || panic!("compare_left_idx={left_idx} out of bounds (row_count={})", images.row_count()),
+            || {
+                panic!(
+                    "compare_left_idx={left_idx} out of bounds (row_count={})",
+                    images.row_count()
+                )
+            },
             |d| d.path.to_string(),
         );
         let right_path = images.row_data(right_idx).map_or_else(
-            || panic!("compare_right_idx={right_idx} out of bounds (row_count={})", images.row_count()),
+            || {
+                panic!(
+                    "compare_right_idx={right_idx} out of bounds (row_count={})",
+                    images.row_count()
+                )
+            },
             |d| d.path.to_string(),
         );
 
@@ -299,16 +329,27 @@ fn open_group(app: &MainWindow, header_idx: usize) {
 
     let assess = gui_state.get_compare_assessment_visible();
     gui_state.set_compare_assessment("".into());
-    let (candidate, mut evidence) = if assess { assessment_evidence(&model, &data_indices) } else { (None, Vec::new()) };
+    let (candidate, mut evidence) = if assess {
+        assessment_evidence(&model, &data_indices)
+    } else {
+        (None, Vec::new())
+    };
 
     let total = data_indices.len() as i32;
 
     let rows: Vec<(usize, Vec<String>)> = data_indices
         .iter()
         .map(|&flat_idx| {
-            let row = model.row_data(flat_idx).expect("data_indices must contain valid model indices");
+            let row = model
+                .row_data(flat_idx)
+                .expect("data_indices must contain valid model indices");
             let strs: Vec<String> = (0..row.val_str.row_count())
-                .map(|i| row.val_str.row_data(i).map(|s| s.to_string()).expect("SimilarImages row must have enough columns"))
+                .map(|i| {
+                    row.val_str
+                        .row_data(i)
+                        .map(|s| s.to_string())
+                        .expect("SimilarImages row must have enough columns")
+                })
                 .collect();
             (flat_idx, strs)
         })
@@ -442,14 +483,25 @@ fn open_group(app: &MainWindow, header_idx: usize) {
                 let mut date_summary = match date_status {
                     DateStatus::Missing => flk!("best_version_dates_missing"),
                     DateStatus::Different => flk!("best_version_dates_different"),
-                    DateStatus::DifferentAndMissing => format!("{} {}", flk!("best_version_dates_different"), flk!("best_version_dates_missing")),
+                    DateStatus::DifferentAndMissing => format!(
+                        "{} {}",
+                        flk!("best_version_dates_different"),
+                        flk!("best_version_dates_missing")
+                    ),
                     DateStatus::Agree => flk!("best_version_dates_agree"),
                 };
                 if matches!(date_status, DateStatus::Agree | DateStatus::Missing)
                     && let Some(date) = embedded_dates.iter().flatten().flatten().next()
                 {
-                    let copies = embedded_dates.iter().flatten().filter(|dates| !dates.is_empty()).count();
-                    date_summary = format!("{} {date_summary}", flk!("best_version_date_candidate", date = date.as_str(), copies = copies));
+                    let copies = embedded_dates
+                        .iter()
+                        .flatten()
+                        .filter(|dates| !dates.is_empty())
+                        .count();
+                    date_summary = format!(
+                        "{} {date_summary}",
+                        flk!("best_version_date_candidate", date = date.as_str(), copies = copies)
+                    );
                 }
                 gui_state.set_compare_assessment(
                     format!(
@@ -470,7 +522,13 @@ fn open_group(app: &MainWindow, header_idx: usize) {
                 .map(|r| {
                     let current_checked = main_model
                         .row_data(r.flat_idx as usize)
-                        .unwrap_or_else(|| panic!("flat_idx={} out of bounds in similar_images_model (row_count={})", r.flat_idx, main_model.row_count()))
+                        .unwrap_or_else(|| {
+                            panic!(
+                                "flat_idx={} out of bounds in similar_images_model (row_count={})",
+                                r.flat_idx,
+                                main_model.row_count()
+                            )
+                        })
                         .checked;
                     CompareImageData {
                         path: r.path.into(),
@@ -511,7 +569,8 @@ fn assessment_evidence(model: &ModelRc<SingleMainListModel>, data_indices: &[usi
     for &idx in data_indices {
         let row = model.row_data(idx).expect("group index must be valid");
         let get_int = |column: IntDataSimilarImages| row.val_int.row_data(column as usize).unwrap_or(0);
-        let get_str = |column: StrDataSimilarImages| row.val_str.row_data(column as usize).unwrap_or_default().to_string();
+        let get_str =
+            |column: StrDataSimilarImages| row.val_str.row_data(column as usize).unwrap_or_default().to_string();
         let width = get_int(IntDataSimilarImages::Width);
         let height = get_int(IntDataSimilarImages::Height);
         dimensions.push((width, height));
@@ -542,7 +601,11 @@ fn read_embedded_dates(path: &Path) -> Result<Vec<String>, ()> {
         Ok(metadata
             .get_tag_by_hex(0x9003, Some(ExifTagGroup::EXIF))
             .filter_map(|tag| match tag {
-                ExifTag::DateTimeOriginal(value) if chrono::NaiveDateTime::parse_from_str(value.trim(), "%Y:%m:%d %H:%M:%S").is_ok() => Some(value.trim().to_string()),
+                ExifTag::DateTimeOriginal(value)
+                    if chrono::NaiveDateTime::parse_from_str(value.trim(), "%Y:%m:%d %H:%M:%S").is_ok() =>
+                {
+                    Some(value.trim().to_string())
+                }
                 _ => None,
             })
             .collect())
@@ -559,7 +622,12 @@ enum DateStatus {
 }
 
 fn embedded_date_status(dates: &[Result<Vec<String>, ()>]) -> DateStatus {
-    let values: Vec<&str> = dates.iter().filter_map(|result| result.as_ref().ok()).flatten().map(String::as_str).collect();
+    let values: Vec<&str> = dates
+        .iter()
+        .filter_map(|result| result.as_ref().ok())
+        .flatten()
+        .map(String::as_str)
+        .collect();
     let different = values.windows(2).any(|pair| pair[0] != pair[1]);
     let missing = dates.is_empty()
         || dates.iter().any(|result| match result {
@@ -575,14 +643,21 @@ fn embedded_date_status(dates: &[Result<Vec<String>, ()>]) -> DateStatus {
 }
 
 fn modification_date_evidence<'a>(first: i32, second: i32, formatted: &'a str, unknown: &'a str) -> &'a str {
-    if (first == 0 && second == 0) || formatted.is_empty() { unknown } else { formatted }
+    if (first == 0 && second == 0) || formatted.is_empty() {
+        unknown
+    } else {
+        formatted
+    }
 }
 
 fn candidate_index(dimensions: &[(i32, i32)]) -> Option<usize> {
     if dimensions.len() < 2 || dimensions.iter().any(|&(w, h)| w <= 0 || h <= 0) {
         return None;
     }
-    let mut ranked = dimensions.iter().enumerate().map(|(i, &(w, h))| (i, i64::from(w) * i64::from(h)));
+    let mut ranked = dimensions
+        .iter()
+        .enumerate()
+        .map(|(i, &(w, h))| (i, i64::from(w) * i64::from(h)));
     let (mut best_index, mut best) = ranked.next()?;
     let mut tied = false;
     for (index, pixels) in ranked {
@@ -616,9 +691,18 @@ mod best_version_tests {
 
     #[test]
     fn embedded_date_evidence_reports_missing_and_different_values() {
-        assert_eq!(embedded_date_status(&[Ok(vec![]), Ok(vec!["2020".into()])]), DateStatus::Missing);
-        assert_eq!(embedded_date_status(&[Ok(vec!["2020".into()]), Ok(vec!["2021".into()])]), DateStatus::Different);
-        assert_eq!(embedded_date_status(&[Ok(vec!["2020".into()]), Ok(vec!["2020".into()])]), DateStatus::Agree);
+        assert_eq!(
+            embedded_date_status(&[Ok(vec![]), Ok(vec!["2020".into()])]),
+            DateStatus::Missing
+        );
+        assert_eq!(
+            embedded_date_status(&[Ok(vec!["2020".into()]), Ok(vec!["2021".into()])]),
+            DateStatus::Different
+        );
+        assert_eq!(
+            embedded_date_status(&[Ok(vec!["2020".into()]), Ok(vec!["2020".into()])]),
+            DateStatus::Agree
+        );
         assert_eq!(embedded_date_status(&[Err(())]), DateStatus::Missing);
         assert_eq!(
             embedded_date_status(&[Ok(vec!["2020".into()]), Ok(vec!["2021".into()]), Err(())]),
@@ -632,7 +716,9 @@ mod best_version_tests {
         let path = dir.path().join("image.png");
         image::RgbaImage::new(1, 1).save(&path).unwrap();
         let mut metadata = little_exif::metadata::Metadata::new();
-        metadata.set_tag(little_exif::exif_tag::ExifTag::DateTimeOriginal("2020:01:02 03:04:05".into()));
+        metadata.set_tag(little_exif::exif_tag::ExifTag::DateTimeOriginal(
+            "2020:01:02 03:04:05".into(),
+        ));
         metadata.write_to_file(&path).unwrap();
         assert_eq!(read_embedded_dates(&path), Ok(vec!["2020:01:02 03:04:05".into()]));
     }
@@ -644,7 +730,9 @@ fn update_compare_checked(gui_state: &GuiState, compare_idx: usize, new_checked:
         .as_any()
         .downcast_ref::<VecModel<CompareImageData>>()
         .expect("compare_images is always a VecModel<CompareImageData>");
-    let mut item = vec_model.row_data(compare_idx).expect("compare_idx must be a valid index into compare_images");
+    let mut item = vec_model
+        .row_data(compare_idx)
+        .expect("compare_idx must be a valid index into compare_images");
     item.checked = new_checked;
     vec_model.set_row_data(compare_idx, item);
 }
@@ -652,7 +740,9 @@ fn update_compare_checked(gui_state: &GuiState, compare_idx: usize, new_checked:
 fn collect_group_data_indices(model: &ModelRc<SingleMainListModel>, header_idx: usize) -> Vec<usize> {
     let count = model.row_count();
     let mut indices = Vec::new();
-    let h = model.row_data(header_idx).expect("header_idx must be a valid model row index");
+    let h = model
+        .row_data(header_idx)
+        .expect("header_idx must be a valid model row index");
     if h.header_row && h.filled_header_row {
         indices.push(header_idx);
     }
@@ -673,16 +763,28 @@ fn collect_group_data_indices(model: &ModelRc<SingleMainListModel>, header_idx: 
 fn find_group_header_for_current_selection(model: &ModelRc<SingleMainListModel>) -> usize {
     if let Some(sel_idx) = model.iter().enumerate().find(|(_, r)| r.focused_row).map(|(i, _)| i) {
         for i in (0..=sel_idx).rev() {
-            if model.row_data(i).expect("i is within sel_idx bounds which is within row_count").header_row {
+            if model
+                .row_data(i)
+                .expect("i is within sel_idx bounds which is within row_count")
+                .header_row
+            {
                 return i;
             }
         }
     }
 
-    model.iter().enumerate().find(|(_, r)| r.header_row).map_or(0, |(i, _)| i)
+    model
+        .iter()
+        .enumerate()
+        .find(|(_, r)| r.header_row)
+        .map_or(0, |(i, _)| i)
 }
 
-fn find_adjacent_group_header(model: &ModelRc<SingleMainListModel>, current_header_idx: usize, forward: bool) -> Option<usize> {
+fn find_adjacent_group_header(
+    model: &ModelRc<SingleMainListModel>,
+    current_header_idx: usize,
+    forward: bool,
+) -> Option<usize> {
     let count = model.row_count();
     if forward {
         for i in (current_header_idx + 1)..count {
@@ -713,20 +815,19 @@ fn load_raw_image(path: &str, max_w: u32, max_h: u32) -> Option<RawPixels> {
     if !p.is_file() {
         return None;
     }
-    match get_dynamic_image_from_path(
+    match load_image_from_path(
         &p.to_string_lossy(),
         Some(ImgResizeOptions {
             max_width: max_w,
             max_height: max_h,
-            filter: FirFilterType::Bilinear,
         }),
     ) {
         Ok(result) => {
-            let buf = result.image.into_rgba8();
+            let (width, height) = (result.image.width(), result.image.height());
             Some(RawPixels {
-                data: buf.as_raw().clone(),
-                width: buf.width(),
-                height: buf.height(),
+                data: result.image.into_rgba8(),
+                width,
+                height,
             })
         }
         Err(e) => {
@@ -744,44 +845,42 @@ fn compute_diff_image(left_path: &str, right_path: &str) -> Option<RawPixels> {
     let resize_opts = Some(ImgResizeOptions {
         max_width: 1200,
         max_height: 900,
-        filter: FirFilterType::Bilinear,
     });
 
-    let left = get_dynamic_image_from_path(left_path, resize_opts).ok()?.image;
-    let right = get_dynamic_image_from_path(right_path, resize_opts).ok()?.image;
+    let left = load_image_from_path(left_path, resize_opts).ok()?.image;
+    let right = load_image_from_path(right_path, resize_opts).ok()?.image;
 
     let (w, h) = (left.width(), left.height());
 
     let right = if (right.width(), right.height()) != (w, h) {
-        resize_image_exact(&right, w, h, FirFilterType::Lanczos3)
+        resize_image_exact(&right, w, h, ResizeFilter::Lanczos3)
     } else {
         right
     };
 
-    assert_eq!(left.dimensions(), right.dimensions());
+    assert_eq!((left.width(), left.height()), (right.width(), right.height()));
 
-    let left_rgba = left.to_rgba8();
-    let right_rgba = right.to_rgba8();
+    let left_rgba = left.into_rgba8();
+    let right_rgba = right.into_rgba8();
 
-    let mut data: Vec<u8> = Vec::with_capacity((w * h * 4) as usize);
+    let mut data: Vec<u8> = Vec::with_capacity(left_rgba.len());
 
-    for y in 0..h {
-        for x in 0..w {
-            let lp = left_rgba.get_pixel(x, y).0;
-            let rp = right_rgba.get_pixel(x, y).0;
+    for (lp, rp) in left_rgba.as_chunks::<4>().0.iter().zip(right_rgba.as_chunks::<4>().0) {
+        let dr = (lp[0] as f32 - rp[0] as f32).powi(2);
+        let dg = (lp[1] as f32 - rp[1] as f32).powi(2);
+        let db = (lp[2] as f32 - rp[2] as f32).powi(2);
 
-            let dr = (lp[0] as f32 - rp[0] as f32).powi(2);
-            let dg = (lp[1] as f32 - rp[1] as f32).powi(2);
-            let db = (lp[2] as f32 - rp[2] as f32).powi(2);
+        let val = ((dr + dg + db) / (3.0 * 255.0_f32 * 255.0_f32)).sqrt() * 255.0;
+        let val = val.clamp(0.0, 255.0) as u8;
 
-            let val = ((dr + dg + db) / (3.0 * 255.0_f32 * 255.0_f32)).sqrt() * 255.0;
-            let val = val.clamp(0.0, 255.0) as u8;
-
-            data.extend_from_slice(&[val, val, val, 255]);
-        }
+        data.extend_from_slice(&[val, val, val, 255]);
     }
 
-    Some(RawPixels { data, width: w, height: h })
+    Some(RawPixels {
+        data,
+        width: w,
+        height: h,
+    })
 }
 
 #[cfg(test)]
@@ -809,15 +908,28 @@ mod tests {
     #[test]
     fn test_collect_group_data_indices() {
         // [H*] [D] [D] | filled header → all 3 included
-        let model = make_model(vec![row(true, true, false), row(false, false, false), row(false, false, false)]);
+        let model = make_model(vec![
+            row(true, true, false),
+            row(false, false, false),
+            row(false, false, false),
+        ]);
         assert_eq!(collect_group_data_indices(&model, 0), vec![0, 1, 2]);
 
         // unfilled header → only data rows
-        let model = make_model(vec![row(true, false, false), row(false, false, false), row(false, false, false)]);
+        let model = make_model(vec![
+            row(true, false, false),
+            row(false, false, false),
+            row(false, false, false),
+        ]);
         assert_eq!(collect_group_data_indices(&model, 0), vec![1, 2]);
 
         // two groups: first group stops at second header
-        let model = make_model(vec![row(true, true, false), row(false, false, false), row(true, true, false), row(false, false, false)]);
+        let model = make_model(vec![
+            row(true, true, false),
+            row(false, false, false),
+            row(true, true, false),
+            row(false, false, false),
+        ]);
         assert_eq!(collect_group_data_indices(&model, 0), vec![0, 1]);
         assert_eq!(collect_group_data_indices(&model, 2), vec![2, 3]);
     }

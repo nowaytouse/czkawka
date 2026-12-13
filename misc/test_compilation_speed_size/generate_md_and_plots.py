@@ -1,11 +1,10 @@
 # Run with the plots extra from misc/pyproject.toml.
+import os
 from typing import Any
 
-import pandas as pd
-import matplotlib.pyplot as plt
 import matplotlib
-import os
-
+import matplotlib.pyplot as plt
+import pandas as pd
 from pandas import Series
 
 df = pd.read_csv("compilation_results.txt", sep="|", engine="python")
@@ -37,7 +36,7 @@ os.makedirs("charts", exist_ok=True)
 def bold_labels(labels: Series[Any]) -> list[str]:
     return [
         r"$\bf{" + str(label) + "}$"
-        if ("debug" == str(label).lower() or "release" == str(label).lower())
+        if (str(label).lower() == "debug" or str(label).lower() == "release")
         else str(label)
         for label in labels
     ]

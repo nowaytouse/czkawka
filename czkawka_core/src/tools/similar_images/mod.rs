@@ -6,11 +6,18 @@ pub use core::return_similarity_from_similarity_preset;
 
 /// Compute the same 8x8 perceptual hash used by Similar Images from an open file.
 pub fn perceptual_hash(reader: impl std::io::Read + std::io::Seek) -> Result<Vec<u8>, String> {
-    let image = image::ImageReader::new(std::io::BufReader::new(reader))
-        .with_guessed_format()
-        .map_err(|error| error.to_string())?
-        .decode()
-        .map_err(|error| error.to_string())?;
+    use std::io::Read;
+    let mut bytes = Vec::new();
+    reader
+        .take(500 * 1024 * 1024 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| e.to_string())?;
+    crate::common::image::check_image_file_size(bytes.len() as u64)?;
+    let image = imagia::Decode::new(&bytes)
+        .orient(true)
+        .threads(1)
+        .run()
+        .map_err(|e| e.to_string())?;
     let hasher = image_hasher::HasherConfig::new().hash_size(8, 8).to_hasher();
     let hash = hasher.hash_image(&image).as_bytes().to_vec();
     if hash.is_empty() || hash.iter().all(|byte| *byte == 0) || hash.iter().all(|byte| *byte == 255) {
@@ -20,7 +27,10 @@ pub fn perceptual_hash(reader: impl std::io::Read + std::io::Seek) -> Result<Vec
 }
 
 /// Return cross-set image hash candidates at the Similar Images high threshold.
-pub fn perceptual_candidates(sources: &[(usize, Vec<u8>)], destinations: &[(usize, Vec<u8>)]) -> (BTreeMap<usize, usize>, BTreeSet<usize>) {
+pub fn perceptual_candidates(
+    sources: &[(usize, Vec<u8>)],
+    destinations: &[(usize, Vec<u8>)],
+) -> (BTreeMap<usize, usize>, BTreeSet<usize>) {
     let mut tree = BKTree::new(Hamming);
     for (_, hash) in sources.iter().filter(|(_, hash)| hash.len() == 8) {
         tree.add(hash.clone());
@@ -38,7 +48,11 @@ pub fn perceptual_candidates(sources: &[(usize, Vec<u8>)], destinations: &[(usiz
     }
     let pairs = sources
         .iter()
-        .filter_map(|(source, hash)| nearest.get(hash.as_slice()).map(|(_, destination)| (*source, *destination)))
+        .filter_map(|(source, hash)| {
+            nearest
+                .get(hash.as_slice())
+                .map(|(_, destination)| (*source, *destination))
+        })
         .collect();
     (pairs, matched_destinations)
 }
@@ -46,19 +60,18 @@ pub fn perceptual_candidates(sources: &[(usize, Vec<u8>)], destinations: &[(usiz
 #[cfg(test)]
 mod tests;
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 use hamming_bitwise_fast::hamming_bitwise_fast;
 use image_hasher::{FilterType, HashAlg};
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
-use crate::common::bk_tree::BKTree;
-use crate::common::model::FileEntry;
-use crate::common::tool_data::CommonToolData;
-use crate::common::traits::ResultEntry;
+use crate::common::{bk_tree::BKTree, model::FileEntry, tool_data::CommonToolData, traits::ResultEntry};
 
 type ImHash = Vec<u8>;
 
@@ -189,7 +202,9 @@ impl SimilarImagesParameters {
         exclude_images_with_same_resolution: bool,
         geometric_invariance: GeometricInvariance,
     ) -> Self {
-        let hash_size = hash_size.try_into().unwrap_or_else(|_| panic!("Hash size must fit in u16"));
+        let hash_size = hash_size
+            .try_into()
+            .unwrap_or_else(|_| panic!("Hash size must fit in u16"));
         assert!(HASH_SIZES.contains(&hash_size));
         Self {
             exact_pixels: false,

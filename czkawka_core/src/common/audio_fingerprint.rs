@@ -1,19 +1,22 @@
-use std::fs::File;
-use std::path::Path;
-use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
+use std::{
+    fs::File,
+    path::Path,
+    sync::{Arc, atomic::AtomicBool},
+};
 
 use log::error;
 use rusty_chromaprint::{Configuration, Fingerprinter};
-use symphonia::core::codecs::CodecParameters;
-use symphonia::core::codecs::audio::{AudioDecoderOptions, CODEC_ID_NULL_AUDIO};
-use symphonia::core::formats::FormatOptions;
-use symphonia::core::formats::probe::Hint;
-use symphonia::core::io::MediaSourceStream;
-use symphonia::core::meta::MetadataOptions;
+use symphonia::core::{
+    codecs::{
+        CodecParameters,
+        audio::{AudioDecoderOptions, CODEC_ID_NULL_AUDIO},
+    },
+    formats::{FormatOptions, probe::Hint},
+    io::MediaSourceStream,
+    meta::MetadataOptions,
+};
 
-use crate::common::create_crash_message;
-use crate::common::progress_stop_handler::check_if_stop_received;
+use crate::common::{create_crash_message, progress_stop_handler::check_if_stop_received};
 
 /// Compute a Chromaprint fingerprint for the first audio track found in `path`.
 ///
@@ -25,7 +28,11 @@ use crate::common::progress_stop_handler::check_if_stop_received;
 /// - `Ok(Some((fingerprint, duration_seconds)))` on success
 /// - `Ok(None)` if the stop flag was raised during processing
 /// - `Err(message)` on processing failure or if no audio track is found
-pub(crate) fn calc_fingerprint_and_duration<P: AsRef<Path>>(path: P, config: &Configuration, stop_flag: &Arc<AtomicBool>) -> Result<Option<(Vec<u32>, u32)>, String> {
+pub(crate) fn calc_fingerprint_and_duration<P: AsRef<Path>>(
+    path: P,
+    config: &Configuration,
+    stop_flag: &Arc<AtomicBool>,
+) -> Result<Option<(Vec<u32>, u32)>, String> {
     let path = path.as_ref().to_path_buf();
     std::panic::catch_unwind(|| {
         let path = &path;

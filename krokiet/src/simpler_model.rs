@@ -1,7 +1,6 @@
 use slint::{Model, ModelRc, SharedString, VecModel};
 
-use crate::SingleMainListModel;
-use crate::common::connect_i32_into_u64;
+use crate::{SingleMainListModel, common::connect_i32_into_u64};
 
 #[derive(Clone)]
 pub struct SimplerSingleMainListModel {
@@ -24,7 +23,13 @@ impl SimplerSingleMainListModel {
     pub(crate) fn debug_print(&self) {
         println!(
             "SimplerSingleMainListModel: checked: {}, filled_header_row: {}, header_row: {}, focused_row: {}, protected: {}, val_int: {:?}, val_str: {:?}",
-            self.checked, self.filled_header_row, self.header_row, self.focused_row, self.protected, self.val_int, self.val_str
+            self.checked,
+            self.filled_header_row,
+            self.header_row,
+            self.focused_row,
+            self.protected,
+            self.val_int,
+            self.val_str
         );
     }
 }
@@ -62,7 +67,10 @@ pub trait ToSimplerVec {
 
 impl ToSimplerVec for ModelRc<SingleMainListModel> {
     fn to_simpler_enumerated_vec(self) -> Vec<(usize, SimplerSingleMainListModel)> {
-        let vec_model = self.as_any().downcast_ref::<VecModel<SingleMainListModel>>().expect("Only VecModel is supported");
+        let vec_model = self
+            .as_any()
+            .downcast_ref::<VecModel<SingleMainListModel>>()
+            .expect("Only VecModel is supported");
         vec_model
             .iter()
             .enumerate()

@@ -48,7 +48,10 @@ fn private_round_trip_hides_extensions_and_identical_contents_independently() {
     assert_eq!(target.run(&plan, false).unwrap(), 2);
     for entry in &plan.entries {
         assert!(is_alias(&entry.opaque));
-        assert_eq!(std_fs::read(f.folder.join(&entry.folder).join(&entry.opaque)).unwrap(), b"synthetic");
+        assert_eq!(
+            std_fs::read(f.folder.join(&entry.folder).join(&entry.opaque)).unwrap(),
+            b"synthetic"
+        );
     }
     drop(target);
     let target = f.open();
@@ -56,7 +59,10 @@ fn private_round_trip_hides_extensions_and_identical_contents_independently() {
     assert_eq!(target.run(&backup, true).unwrap(), 2);
     assert_eq!(target.run(&backup, true).unwrap(), 0);
     assert_eq!(std_fs::read(f.folder.join("mock key.txt")).unwrap(), b"synthetic");
-    assert_eq!(std_fs::read(f.folder.join("album/sample.photo.jpg")).unwrap(), b"synthetic");
+    assert_eq!(
+        std_fs::read(f.folder.join("album/sample.photo.jpg")).unwrap(),
+        b"synthetic"
+    );
 }
 
 #[test]
@@ -66,13 +72,29 @@ fn interrupted_hide_and_restore_recover_after_restart_without_progress_log() {
     f.sample("b", b"two");
     let target = f.open();
     let plan = target.save(target.plan().unwrap()).unwrap();
-    assert!(target.apply_entry(&plan.entries[0], target.verify(&plan.entries[0], true, false).unwrap(), false).unwrap());
+    assert!(
+        target
+            .apply_entry(
+                &plan.entries[0],
+                target.verify(&plan.entries[0], true, false).unwrap(),
+                false
+            )
+            .unwrap()
+    );
     drop(target);
     let target = f.open();
     let plan = target.load().unwrap();
     assert_eq!(target.run(&plan, true).unwrap(), 1);
     assert_eq!(target.run(&plan, false).unwrap(), 2);
-    assert!(target.apply_entry(&plan.entries[0], target.verify(&plan.entries[0], true, true).unwrap(), true).unwrap());
+    assert!(
+        target
+            .apply_entry(
+                &plan.entries[0],
+                target.verify(&plan.entries[0], true, true).unwrap(),
+                true
+            )
+            .unwrap()
+    );
     drop(target);
     let target = f.open();
     assert_eq!(target.run(&target.load().unwrap(), true).unwrap(), 1);
@@ -122,7 +144,10 @@ fn restore_downloaded_copy_requires_relative_alias_and_full_content_match() {
     std_fs::copy(f.folder.join(&alias), fresh.folder.join(&alias)).unwrap();
     assert_eq!(target.run(&backup, true).unwrap(), 1);
     assert_eq!(target.run(&backup, true).unwrap(), 0);
-    assert_eq!(std_fs::read(fresh.folder.join("album/private.txt")).unwrap(), b"mock document");
+    assert_eq!(
+        std_fs::read(fresh.folder.join("album/private.txt")).unwrap(),
+        b"mock document"
+    );
 }
 
 #[test]
@@ -132,7 +157,11 @@ fn refuses_unsafe_backup_locations_paths_permissions_and_replaced_ancestors() {
     assert!(Target::open(&f.folder, &f.folder.join("manifest")).is_err());
     let target = f.open();
     assert!(target.guard([f.folder.join("sub/file")].into_iter()).is_err());
-    assert!(target.guard([f.folder.parent().unwrap().to_owned()].into_iter()).is_err());
+    assert!(
+        target
+            .guard([f.folder.parent().unwrap().to_owned()].into_iter())
+            .is_err()
+    );
     let plan = target.save(target.plan().unwrap()).unwrap();
     target.save(target.load().unwrap()).unwrap_err();
     std_fs::rename(f.folder.join("sub"), f.folder.join("moved")).unwrap();

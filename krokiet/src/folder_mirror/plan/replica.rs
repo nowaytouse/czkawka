@@ -1,13 +1,21 @@
-use std::collections::BTreeMap;
-use std::path::{Component, Path, PathBuf};
-use std::{fs, io};
+use std::{
+    collections::BTreeMap,
+    fs, io,
+    path::{Component, Path, PathBuf},
+};
 
-use super::{EntryKind, EntryStamp, MirrorMode, Plan, at, build_plan_in_mode, check_case_collisions, hash, invalid, is_recovery_directory};
+use super::{
+    EntryKind, EntryStamp, MirrorMode, Plan, at, build_plan_in_mode, check_case_collisions, hash, invalid,
+    is_recovery_directory,
+};
 
 pub(super) fn check_selected_roots(a: &Path, b: &Path, archive: Option<&Path>) -> io::Result<()> {
     for path in [Some(a), Some(b), archive].into_iter().flatten() {
         if !path.is_absolute() || path.components().any(|part| part == Component::ParentDir) {
-            return Err(invalid(path, "Choose an absolute folder without parent-directory components"));
+            return Err(invalid(
+                path,
+                "Choose an absolute folder without parent-directory components",
+            ));
         }
         for ancestor in path.ancestors() {
             if is_recovery_directory(ancestor) || EntryStamp::read(ancestor)?.kind != EntryKind::Directory {
@@ -16,7 +24,9 @@ pub(super) fn check_selected_roots(a: &Path, b: &Path, archive: Option<&Path>) -
         }
     }
     for root in [a, b] {
-        let parent = root.parent().ok_or_else(|| invalid(root, "Select a folder below the filesystem root"))?;
+        let parent = root
+            .parent()
+            .ok_or_else(|| invalid(root, "Select a folder below the filesystem root"))?;
         #[cfg(any(unix, windows))]
         if EntryStamp::read(root)?.device != EntryStamp::read(parent)?.device {
             return Err(invalid(root, "Select a folder below the volume root"));
@@ -32,12 +42,17 @@ pub(super) fn check_selected_roots(a: &Path, b: &Path, archive: Option<&Path>) -
 
 impl Plan {
     pub(super) fn classify_replica(&mut self) -> io::Result<()> {
-        check_case_collisions(&self.a, self.a_entries.keys().chain(self.b_entries.keys()).map(PathBuf::as_path))?;
+        check_case_collisions(
+            &self.a,
+            self.a_entries.keys().chain(self.b_entries.keys()).map(PathBuf::as_path),
+        )?;
         self.source_hashes = file_manifest(&self.a, &self.a_entries)?;
         self.template_hashes = file_manifest(&self.b, &self.b_entries)?;
         for (path, entry) in &self.a_entries {
             let expected = self.b_entries.get(path);
-            if expected.is_some_and(|other| other.kind == entry.kind) && (entry.kind == EntryKind::Directory || self.source_hashes[path] == self.template_hashes[path]) {
+            if expected.is_some_and(|other| other.kind == entry.kind)
+                && (entry.kind == EntryKind::Directory || self.source_hashes[path] == self.template_hashes[path])
+            {
                 self.unchanged += usize::from(entry.kind == EntryKind::File);
             } else {
                 match entry.kind {
@@ -51,18 +66,33 @@ impl Plan {
                 check_absent(&self.a.join(path))?;
             }
             match entry.kind {
-                EntryKind::File if self.source_hashes.get(path) != self.template_hashes.get(path) => self.copy_files.push(path.clone()),
-                EntryKind::Directory if !self.a_entries.get(path).is_some_and(|other| other.kind == EntryKind::Directory) => self.create_dirs.push(path.clone()),
+                EntryKind::File if self.source_hashes.get(path) != self.template_hashes.get(path) => {
+                    self.copy_files.push(path.clone());
+                }
+                EntryKind::Directory
+                    if !self
+                        .a_entries
+                        .get(path)
+                        .is_some_and(|other| other.kind == EntryKind::Directory) =>
+                {
+                    self.create_dirs.push(path.clone());
+                }
                 _ => {}
             }
         }
         self.create_dirs.sort_by_key(|path| path.components().count());
-        self.archive_dirs.sort_by_key(|path| std::cmp::Reverse(path.components().count()));
+        self.archive_dirs
+            .sort_by_key(|path| std::cmp::Reverse(path.components().count()));
         Ok(())
     }
 
     pub(in crate::folder_mirror) fn verify_replica(&self) -> io::Result<()> {
-        let fresh = build_plan_in_mode(&self.a, &self.b, (!self.grouped_trash).then_some(self.c.as_path()), MirrorMode::Replica)?;
+        let fresh = build_plan_in_mode(
+            &self.a,
+            &self.b,
+            (!self.grouped_trash).then_some(self.c.as_path()),
+            MirrorMode::Replica,
+        )?;
         if !fresh.a_root.same_identity(&self.a_root)
             || !fresh.c_root.same_identity(&self.c_root)
             || fresh.b_root != self.b_root

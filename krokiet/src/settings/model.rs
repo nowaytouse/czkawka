@@ -1,27 +1,32 @@
-use std::collections::BTreeMap;
-use std::env;
-use std::path::PathBuf;
+use std::{collections::BTreeMap, env, path::PathBuf};
 
-use czkawka_core::common::items::{DEFAULT_EXCLUDED_DIRECTORIES, DEFAULT_EXCLUDED_ITEMS};
-use czkawka_core::common::model::{CheckingMethod, HashType};
-use czkawka_core::localizer_core::LANGUAGE_LIST;
-use czkawka_core::re_exported::HashAlg;
-use czkawka_core::tools::big_file::SearchMode;
-use czkawka_core::tools::similar_images::GeometricInvariance;
-use czkawka_core::tools::similar_videos::{
-    DEFAULT_AUDIO_LENGTH_RATIO, DEFAULT_AUDIO_MAXIMUM_DIFFERENCE, DEFAULT_AUDIO_MIN_DURATION_SECONDS, DEFAULT_AUDIO_SIMILARITY_PERCENT, DEFAULT_CROP_DETECT,
-    DEFAULT_DURATION_TOLERANCE_PCT, DEFAULT_MIN_MATCHING_WINDOWS, DEFAULT_SKIP_FORWARD_AMOUNT, DEFAULT_SUBCLIP_MIN_MATCH, DEFAULT_VID_HASH_DURATION,
-    DEFAULT_VIDEO_PERCENTAGE_FOR_THUMBNAIL, DEFAULT_WINDOW_COUNT,
+use czkawka_core::{
+    common::{
+        items::{DEFAULT_EXCLUDED_DIRECTORIES, DEFAULT_EXCLUDED_ITEMS},
+        model::{CheckingMethod, HashType},
+    },
+    localizer_core::LANGUAGE_LIST,
+    re_exported::{FilterType, HashAlg},
+    tools::{
+        big_file::SearchMode,
+        similar_images::GeometricInvariance,
+        similar_videos::{
+            DEFAULT_AUDIO_LENGTH_RATIO, DEFAULT_AUDIO_MAXIMUM_DIFFERENCE, DEFAULT_AUDIO_MIN_DURATION_SECONDS,
+            DEFAULT_AUDIO_SIMILARITY_PERCENT, DEFAULT_CROP_DETECT, DEFAULT_DURATION_TOLERANCE_PCT,
+            DEFAULT_MIN_MATCHING_WINDOWS, DEFAULT_SKIP_FORWARD_AMOUNT, DEFAULT_SUBCLIP_MIN_MATCH,
+            DEFAULT_VID_HASH_DURATION, DEFAULT_VIDEO_PERCENTAGE_FOR_THUMBNAIL, DEFAULT_WINDOW_COUNT,
+        },
+        temporary::DEFAULT_TEMP_EXTENSIONS_STR,
+        video_optimizer::{NoiseReductionMethod, VideoCodec, VideoCroppingMechanism, VideoOptimizerMode},
+    },
 };
-use czkawka_core::tools::temporary::DEFAULT_TEMP_EXTENSIONS_STR;
-use czkawka_core::tools::video_optimizer::{NoiseReductionMethod, VideoCodec, VideoCroppingMechanism, VideoOptimizerMode};
 use home::home_dir;
-use image::imageops::FilterType;
 use serde::{Deserialize, Serialize};
 
-use crate::connect_translation::find_the_closest_language_idx_to_system;
-use crate::settings::combo_box::StringComboBoxItem;
-use crate::settings::disk_usage::DiskUsageSettings;
+use crate::{
+    connect_translation::find_the_closest_language_idx_to_system,
+    settings::{combo_box::StringComboBoxItem, disk_usage::DiskUsageSettings},
+};
 
 pub const DEFAULT_MINIMUM_SIZE_KB: i32 = 16;
 pub const DEFAULT_MAXIMUM_SIZE_KB: i32 = i32::MAX;
@@ -192,7 +197,10 @@ pub struct SettingsCustom {
     pub similar_videos_skip_forward_amount: u32,
     #[serde(default = "default_similar_videos_vid_hash_duration")]
     pub similar_videos_vid_hash_duration: u32,
-    #[serde(default = "default_similar_videos_crop_detect", deserialize_with = "deserialize_crop_detect_bool")]
+    #[serde(
+        default = "default_similar_videos_crop_detect",
+        deserialize_with = "deserialize_crop_detect_bool"
+    )]
     pub similar_videos_crop_detect: bool,
     #[serde(default = "default_similar_videos_window_count")]
     pub similar_videos_window_count: u32,
@@ -426,7 +434,10 @@ fn default_included_paths() -> Vec<PathBuf> {
 }
 
 fn default_excluded_paths() -> Vec<PathBuf> {
-    let mut excluded_paths = DEFAULT_EXCLUDED_DIRECTORIES.iter().map(PathBuf::from).collect::<Vec<_>>();
+    let mut excluded_paths = DEFAULT_EXCLUDED_DIRECTORIES
+        .iter()
+        .map(PathBuf::from)
+        .collect::<Vec<_>>();
     excluded_paths.sort();
     excluded_paths
 }
@@ -444,7 +455,10 @@ fn deserialize_crop_detect_bool<'de, D: serde::Deserializer<'de>>(d: D) -> Resul
     impl serde::de::Visitor<'_> for BoolOrLegacyStr {
         type Value = bool;
         fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-            write!(f, "bool or legacy crop-detect string (\"none\"/\"letterbox\"/\"motion\")")
+            write!(
+                f,
+                "bool or legacy crop-detect string (\"none\"/\"letterbox\"/\"motion\")"
+            )
         }
         fn visit_bool<E: serde::de::Error>(self, v: bool) -> Result<bool, E> {
             Ok(v)
@@ -524,7 +538,9 @@ fn default_bad_names_restricted_charset() -> Vec<char> {
 }
 
 fn default_preset_names() -> Vec<String> {
-    let mut v = (0..(PRESET_NUMBER - 1)).map(|x| format!("Preset {}", x + 1)).collect::<Vec<_>>();
+    let mut v = (0..(PRESET_NUMBER - 1))
+        .map(|x| format!("Preset {}", x + 1))
+        .collect::<Vec<_>>();
     v.push(PRESET_NAME_RESERVED.to_string());
     v
 }
@@ -677,7 +693,9 @@ mod media_settings_tests {
 
     #[test]
     fn legacy_media_presets_keep_their_scale_and_new_comparisons_round_trip() {
-        let mut preset: SettingsCustom = serde_json::from_str(r#"{"similar_videos_sub_similarity":15,"similar_images_sub_hash_size":"8192"}"#).unwrap();
+        let mut preset: SettingsCustom =
+            serde_json::from_str(r#"{"similar_videos_sub_similarity":15,"similar_images_sub_hash_size":"8192"}"#)
+                .unwrap();
         assert_eq!(preset.similar_videos_sub_similarity, 15.0);
         assert_eq!(preset.similar_images_sub_hash_size, "8192");
         assert!(!preset.similar_images_exact_pixels && !preset.similar_videos_exact_packets);

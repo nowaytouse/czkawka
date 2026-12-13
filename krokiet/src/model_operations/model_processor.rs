@@ -1,18 +1,28 @@
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::time::Duration;
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
+    },
+    time::Duration,
+};
 
 use crossbeam_channel::Sender;
-use czkawka_core::common::progress_data::{ProgressData, ToolStage};
-use czkawka_core::helpers::delayed_sender::DelayedSender;
-use czkawka_core::helpers::messages::{MessageLimit, Messages};
+use czkawka_core::{
+    common::progress_data::{ProgressData, ToolStage},
+    helpers::{
+        delayed_sender::DelayedSender,
+        messages::{MessageLimit, Messages},
+    },
+};
 use log::{debug, error};
 use rayon::iter::{IntoParallelIterator, ParallelIterator};
 use slint::{ComponentHandle, Weak};
 
-use crate::model_operations::ProcessingResult;
-use crate::simpler_model::{SimplerSingleMainListModel, ToSlintModel};
-use crate::{ActiveTab, GuiState, MainWindow, flk};
+use crate::{
+    ActiveTab, GuiState, MainWindow, flk,
+    model_operations::ProcessingResult,
+    simpler_model::{SimplerSingleMainListModel, ToSlintModel},
+};
 // This is quite ugly workaround for Slint strange limitation, where model cannot be passed to another thread
 // This was needed by me, because I wanted to process deletion without blocking main gui thread, with additional sending progress about entire operation.
 // After trying different solutions, looks that the simplest and quite not really efficient solution is to convert slint model, to simpler model, which can be passed to another thread.
@@ -48,13 +58,43 @@ impl MessageType {
     }
     fn get_summary_message(self, processed: usize, failed: usize, total: usize) -> String {
         match self {
-            Self::Delete => flk!("rust_delete_summary", deleted = processed, failed = failed, total = total),
-            Self::Rename => flk!("rust_rename_summary", renamed = processed, failed = failed, total = total),
+            Self::Delete => flk!(
+                "rust_delete_summary",
+                deleted = processed,
+                failed = failed,
+                total = total
+            ),
+            Self::Rename => flk!(
+                "rust_rename_summary",
+                renamed = processed,
+                failed = failed,
+                total = total
+            ),
             Self::Move => flk!("rust_move_summary", moved = processed, failed = failed, total = total),
-            Self::Hardlink => flk!("rust_hardlink_summary", hardlinked = processed, failed = failed, total = total),
-            Self::Symlink => flk!("rust_symlink_summary", symlinked = processed, failed = failed, total = total),
-            Self::OptimizeVideo => flk!("rust_optimize_video_summary", optimized = processed, failed = failed, total = total),
-            Self::CleanExif => flk!("rust_clean_exif_summary", cleaned = processed, failed = failed, total = total),
+            Self::Hardlink => flk!(
+                "rust_hardlink_summary",
+                hardlinked = processed,
+                failed = failed,
+                total = total
+            ),
+            Self::Symlink => flk!(
+                "rust_symlink_summary",
+                symlinked = processed,
+                failed = failed,
+                total = total
+            ),
+            Self::OptimizeVideo => flk!(
+                "rust_optimize_video_summary",
+                optimized = processed,
+                failed = failed,
+                total = total
+            ),
+            Self::CleanExif => flk!(
+                "rust_clean_exif_summary",
+                cleaned = processed,
+                failed = failed,
+                total = total
+            ),
         }
     }
     fn get_base_progress(self) -> ProgressData {
@@ -88,7 +128,14 @@ pub enum ProcessFunction {
     Simple(Box<dyn Fn(&SimplerSingleMainListModel) -> Result<(), String> + Send + Sync + 'static>),
     // // Takes as argument function that is responsible for processing two related items on list
     // // It is used to e.g. hardlink 2 files together
-    Related(Box<dyn Fn(&SimplerSingleMainListModel, &SimplerSingleMainListModel) -> Result<(), String> + Send + Sync + 'static>),
+    Related(
+        Box<
+            dyn Fn(&SimplerSingleMainListModel, &SimplerSingleMainListModel) -> Result<(), String>
+                + Send
+                + Sync
+                + 'static,
+        >,
+    ),
 }
 
 impl ModelProcessor {
@@ -96,7 +143,9 @@ impl ModelProcessor {
         Self { active_tab }
     }
 
-    pub(crate) fn remove_processed_items_from_model(results: ProcessingResult) -> (Vec<SimplerSingleMainListModel>, Vec<String>, usize) {
+    pub(crate) fn remove_processed_items_from_model(
+        results: ProcessingResult,
+    ) -> (Vec<SimplerSingleMainListModel>, Vec<String>, usize) {
         let mut errors = Vec::new();
         let mut items_processed = 0;
 
@@ -167,7 +216,10 @@ impl ModelProcessor {
                 // Grouping items by headers
 
                 if let Some((_first_idx, first_item)) = items_simplified.first() {
-                    assert!(first_item.header_row, "In related processing function, first item must be header row");
+                    assert!(
+                        first_item.header_row,
+                        "In related processing function, first item must be header row"
+                    );
                 }
 
                 let mut grouped_results: Vec<Vec<_>> = Vec::new();
@@ -269,11 +321,16 @@ impl ModelProcessor {
                 items_number
             }
         };
-        debug!("Processing {} items for {}", items_queued_to_process, message_type.msg_type());
+        debug!(
+            "Processing {} items for {}",
+            items_queued_to_process,
+            message_type.msg_type()
+        );
         if items_queued_to_process == 0 {
             weak_app
                 .upgrade_in_event_loop(move |app| {
-                    app.global::<GuiState>().set_info_text(message_type.get_empty_message().into());
+                    app.global::<GuiState>()
+                        .set_info_text(message_type.get_empty_message().into());
                     stop_flag.store(false, Ordering::Relaxed);
                     app.set_stop_requested(false);
                     app.set_processing(false);
@@ -288,7 +345,12 @@ impl ModelProcessor {
         let mut base_progress = message_type.get_base_progress();
         base_progress.entries_to_check = items_queued_to_process;
         base_progress.bytes_to_check = match &process_fnc {
-            ProcessFunction::Simple(_) => size_idx.map_or_default(|size_idx| simpler_model.iter().map(|(_idx, m)| if m.checked { m.get_size(size_idx) } else { 0 }).sum()),
+            ProcessFunction::Simple(_) => size_idx.map_or_default(|size_idx| {
+                simpler_model
+                    .iter()
+                    .map(|(_idx, m)| if m.checked { m.get_size(size_idx) } else { 0 })
+                    .sum()
+            }),
             ProcessFunction::Related(_) => {
                 let mut contains_main_item_in_group = false;
                 let mut items_size = 0;
@@ -308,7 +370,9 @@ impl ModelProcessor {
                 items_size
             }
         };
-        let _ = progress_sender.send(base_progress).map_err(|e| error!("Failed to send progress data: {e}"));
+        let _ = progress_sender
+            .send(base_progress)
+            .map_err(|e| error!("Failed to send progress data: {e}"));
 
         let start_time = std::time::Instant::now();
         let results = Self::process_items(
@@ -336,17 +400,30 @@ impl ModelProcessor {
         // Sending progress data at the end of processing, to indicate that processing is finished
         base_progress.entries_checked = items_processed + errors_len;
 
-        let _ = progress_sender.send(base_progress).map_err(|e| error!("Failed to send progress data: {e}"));
+        let _ = progress_sender
+            .send(base_progress)
+            .map_err(|e| error!("Failed to send progress data: {e}"));
 
         weak_app
             .upgrade_in_event_loop(move |app| {
-                crate::model_operations::replace_results_after_removal(&app, self.active_tab, new_simple_model.to_vec_model());
+                crate::model_operations::replace_results_after_removal(
+                    &app,
+                    self.active_tab,
+                    new_simple_model.to_vec_model(),
+                );
 
-                app.global::<GuiState>()
-                    .set_info_text(Messages::new_from_errors(errors.clone()).create_messages_text(MessageLimit::NoLimit).into());
+                app.global::<GuiState>().set_info_text(
+                    Messages::new_from_errors(errors.clone())
+                        .create_messages_text(MessageLimit::NoLimit)
+                        .into(),
+                );
 
                 stop_flag.store(false, Ordering::Relaxed);
-                app.invoke_processing_ended(message_type.get_summary_message(items_processed, errors_len, items_queued_to_process).into());
+                app.invoke_processing_ended(
+                    message_type
+                        .get_summary_message(items_processed, errors_len, items_queued_to_process)
+                        .into(),
+                );
             })
             .expect("Failed to update app after processing");
     }

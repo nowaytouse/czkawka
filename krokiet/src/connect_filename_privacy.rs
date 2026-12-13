@@ -1,18 +1,23 @@
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod supported {
-    use std::io;
-    use std::path::PathBuf;
-    use std::sync::{Arc, Mutex, MutexGuard};
+    use std::{
+        io,
+        path::PathBuf,
+        sync::{Arc, Mutex, MutexGuard},
+    };
 
     use rfd::FileDialog;
     use slint::ComponentHandle;
 
-    use crate::file_protection::{PROTECTED_FILES, ProtectedFiles};
-    use crate::filename_privacy::{Plan, Target};
-    use crate::model_operations::replace_results_after_removal;
-    use crate::settings::collect_settings;
-    use crate::shared_models::SharedModels;
-    use crate::{ActiveTab, Callabler, FolderMirrorState, GuiState, MainWindow, flk};
+    use crate::{
+        ActiveTab, Callabler, FolderMirrorState, GuiState, MainWindow,
+        file_protection::{PROTECTED_FILES, ProtectedFiles},
+        filename_privacy::{Plan, Target},
+        flk,
+        model_operations::replace_results_after_removal,
+        settings::collect_settings,
+        shared_models::SharedModels,
+    };
 
     struct Prepared {
         target: Target,
@@ -61,7 +66,10 @@ mod supported {
             if state.get_privacy_busy() || state.get_privacy_message().is_empty() {
                 return;
             }
-            let selected = pending.lock().expect("Filename privacy pending plan mutex poisoned").take();
+            let selected = pending
+                .lock()
+                .expect("Filename privacy pending plan mutex poisoned")
+                .take();
             let Some(selected) = selected.filter(|_| accepted && state.get_privacy_confirming()) else {
                 finish(&app);
                 return;
@@ -73,7 +81,10 @@ mod supported {
                 move |app, (result, attempted)| {
                     if attempted {
                         app.global::<FolderMirrorState>().invoke_invalidate_preview();
-                        shared.lock().expect("Shared scan models mutex poisoned").shared_exact_filenames_state = None;
+                        shared
+                            .lock()
+                            .expect("Shared scan models mutex poisoned")
+                            .shared_exact_filenames_state = None;
                         replace_results_after_removal(app, ActiveTab::ExactFilenames, Vec::new());
                     }
                     let message = match result {
@@ -86,19 +97,26 @@ mod supported {
         });
     }
 
-    fn background<T: Send + 'static>(app: &MainWindow, work: impl FnOnce() -> T + Send + 'static, complete: impl FnOnce(&MainWindow, T) + Send + 'static) {
+    fn background<T: Send + 'static>(
+        app: &MainWindow,
+        work: impl FnOnce() -> T + Send + 'static,
+        complete: impl FnOnce(&MainWindow, T) + Send + 'static,
+    ) {
         let state = app.global::<GuiState>();
         state.set_privacy_message("".into());
         state.set_privacy_confirming(false);
         state.set_privacy_busy(true);
         state.set_file_dialog_open(true);
         let weak = app.as_weak();
-        if let Err(error) = std::thread::Builder::new().name("filename-privacy".into()).spawn(move || {
-            let result = work();
-            if let Err(error) = weak.upgrade_in_event_loop(move |app| complete(&app, result)) {
-                log::debug!("Filename privacy window closed before completion: {error}");
-            }
-        }) {
+        if let Err(error) = std::thread::Builder::new()
+            .name("filename-privacy".into())
+            .spawn(move || {
+                let result = work();
+                if let Err(error) = weak.upgrade_in_event_loop(move |app| complete(&app, result)) {
+                    log::debug!("Filename privacy window closed before completion: {error}");
+                }
+            })
+        {
             present(app, message_for_error(&error, false), false);
         }
     }
@@ -131,7 +149,9 @@ mod supported {
     }
 
     fn verify(target: &Target, references: &[PathBuf]) -> io::Result<MutexGuard<'static, ProtectedFiles>> {
-        let protected = PROTECTED_FILES.lock().map_err(|_| io::Error::other(crate::flk!("privacy_err_unavailable")))?;
+        let protected = PROTECTED_FILES
+            .lock()
+            .map_err(|_| io::Error::other(crate::flk!("privacy_err_unavailable")))?;
         if let Some(error) = protected.storage_error() {
             return Err(io::Error::other(error.to_owned()));
         }
@@ -146,7 +166,10 @@ mod supported {
         let backup = if restore {
             FileDialog::new().set_title(flk!("privacy_open_backup")).pick_file()
         } else {
-            FileDialog::new().set_title(flk!("privacy_pick_backup")).set_file_name("private-filenames.json").save_file()
+            FileDialog::new()
+                .set_title(flk!("privacy_pick_backup"))
+                .set_file_name("private-filenames.json")
+                .save_file()
         };
         let Some(backup) = backup else { return Ok(None) };
         let target = Target::open(&folder, &backup)?;
@@ -180,7 +203,11 @@ mod supported {
         let mut attempted = false;
         let result = (|| {
             let _guard = verify(&prepared.target, &prepared.references)?;
-            let plan = if prepared.restore { prepared.plan } else { prepared.target.save(prepared.plan)? };
+            let plan = if prepared.restore {
+                prepared.plan
+            } else {
+                prepared.target.save(prepared.plan)?
+            };
             attempted = true;
             prepared.target.run(&plan, prepared.restore)
         })();

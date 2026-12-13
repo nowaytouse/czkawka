@@ -1,9 +1,13 @@
-use std::ffi::{OsStr, OsString};
-use std::fs::{File, Metadata};
-use std::io;
-use std::os::unix::ffi::{OsStrExt, OsStringExt};
-use std::os::unix::fs::MetadataExt;
-use std::path::{Component, Path};
+use std::{
+    ffi::{OsStr, OsString},
+    fs::{File, Metadata},
+    io,
+    os::unix::{
+        ffi::{OsStrExt, OsStringExt},
+        fs::MetadataExt,
+    },
+    path::{Component, Path},
+};
 
 use rustix::fs::{AtFlags, Dir, FileType, Mode, OFlags, RenameFlags, open, openat, renameat_with, statat};
 use serde::{Deserialize, Serialize};
@@ -92,7 +96,12 @@ pub(super) fn regular(parent: &File, name: &OsStr) -> io::Result<File> {
     if kind(parent, name)? != Some(FileType::RegularFile) {
         return Err(invalid(crate::flk!("privacy_err_regular")));
     }
-    let file = File::from(openat(parent, name, OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC, Mode::empty())?);
+    let file = File::from(openat(
+        parent,
+        name,
+        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
+        Mode::empty(),
+    )?);
     let metadata = file.metadata()?;
     if !metadata.is_file() || metadata.nlink() != 1 {
         return Err(invalid(crate::flk!("privacy_err_hardlink")));
@@ -116,8 +125,10 @@ pub(super) fn private_permissions(file: &File) -> io::Result<bool> {
     }
     #[cfg(target_os = "macos")]
     {
-        use std::ffi::{c_int, c_void};
-        use std::os::fd::AsRawFd;
+        use std::{
+            ffi::{c_int, c_void},
+            os::fd::AsRawFd,
+        };
 
         unsafe extern "C" {
             fn acl_get_fd(fd: c_int) -> *mut c_void;
@@ -128,7 +139,11 @@ pub(super) fn private_permissions(file: &File) -> io::Result<bool> {
         let acl = unsafe { acl_get_fd(file.as_raw_fd()) };
         if acl.is_null() {
             let error = io::Error::last_os_error();
-            return if error.kind() == io::ErrorKind::NotFound { Ok(true) } else { Err(error) };
+            return if error.kind() == io::ErrorKind::NotFound {
+                Ok(true)
+            } else {
+                Err(error)
+            };
         }
         // SAFETY: acl_get_fd returned this owned, non-null ACL, freed once here.
         if unsafe { acl_free(acl) } != 0 {

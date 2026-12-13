@@ -2,12 +2,11 @@ use std::path::MAIN_SEPARATOR;
 
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
-use super::clipboard::set_clipboard;
-use super::reset_selection;
-use crate::connect_directories_changes::add_excluded_paths;
-use crate::connect_row_selection::checker::set_number_of_enabled_items;
-use crate::model_operations::replace_results_after_removal;
-use crate::{Callabler, GuiState, MainWindow, Settings, SingleMainListModel};
+use super::{clipboard::set_clipboard, reset_selection};
+use crate::{
+    Callabler, GuiState, MainWindow, Settings, SingleMainListModel, connect_directories_changes::add_excluded_paths,
+    connect_row_selection::checker::set_number_of_enabled_items, model_operations::replace_results_after_removal,
+};
 
 pub(crate) fn connect_context_menu_actions(app: &MainWindow) {
     connect_remove_from_results(app);
@@ -38,7 +37,11 @@ fn connect_remove_from_results(app: &MainWindow) {
             return;
         }
 
-        let new_items: Vec<SingleMainListModel> = model.iter().enumerate().filter_map(|(i, r)| if i == idx { None } else { Some(r) }).collect();
+        let new_items: Vec<SingleMainListModel> = model
+            .iter()
+            .enumerate()
+            .filter_map(|(i, r)| if i == idx { None } else { Some(r) })
+            .collect();
         replace_results_after_removal(&app, active_tab, new_items);
     });
 }
@@ -52,9 +55,10 @@ fn connect_remove_all_from_folder(app: &MainWindow) {
 
 fn connect_remove_all_from_folder_recursive(app: &MainWindow) {
     let a = app.as_weak();
-    app.global::<Callabler>().on_row_remove_all_from_folder_recursive(move |idx| {
-        remove_all_from_folder_impl(&a.upgrade().expect("Failed to upgrade app"), idx as usize, true);
-    });
+    app.global::<Callabler>()
+        .on_row_remove_all_from_folder_recursive(move |idx| {
+            remove_all_from_folder_impl(&a.upgrade().expect("Failed to upgrade app"), idx as usize, true);
+        });
 }
 
 fn remove_all_from_folder_impl(app: &MainWindow, idx: usize, recursive: bool) {
@@ -68,7 +72,11 @@ fn remove_all_from_folder_impl(app: &MainWindow, idx: usize, recursive: bool) {
     if clicked_row.header_row {
         return;
     }
-    let target_path = clicked_row.val_str.iter().nth(path_idx).map_or_default(|s| s.to_string());
+    let target_path = clicked_row
+        .val_str
+        .iter()
+        .nth(path_idx)
+        .map_or_default(|s| s.to_string());
     let target_prefix = format!("{target_path}{}", std::path::MAIN_SEPARATOR);
 
     let mut in_reference_group = false;
@@ -81,7 +89,11 @@ fn remove_all_from_folder_impl(app: &MainWindow, idx: usize, recursive: bool) {
             } else if in_reference_group {
                 true // never remove items from a reference-folder group
             } else {
-                let p = row.val_str.iter().nth(path_idx).map_or_default(|s| s.as_str().to_owned());
+                let p = row
+                    .val_str
+                    .iter()
+                    .nth(path_idx)
+                    .map_or_default(|s| s.as_str().to_owned());
                 if recursive {
                     p != target_path && !p.starts_with(&target_prefix)
                 } else {
@@ -102,9 +114,10 @@ fn connect_select_all_from_folder(app: &MainWindow) {
 
 fn connect_select_all_from_folder_recursive(app: &MainWindow) {
     let a = app.as_weak();
-    app.global::<Callabler>().on_row_select_all_from_folder_recursive(move |idx| {
-        select_all_from_folder_impl(&a.upgrade().expect("Failed to upgrade app"), idx as usize, true);
-    });
+    app.global::<Callabler>()
+        .on_row_select_all_from_folder_recursive(move |idx| {
+            select_all_from_folder_impl(&a.upgrade().expect("Failed to upgrade app"), idx as usize, true);
+        });
 }
 
 fn select_all_from_folder_impl(app: &MainWindow, idx: usize, recursive: bool) {
@@ -119,7 +132,11 @@ fn select_all_from_folder_impl(app: &MainWindow, idx: usize, recursive: bool) {
     if clicked_row.header_row {
         return;
     }
-    let target_path = clicked_row.val_str.iter().nth(path_idx).map_or_default(|s| s.to_string());
+    let target_path = clicked_row
+        .val_str
+        .iter()
+        .nth(path_idx)
+        .map_or_default(|s| s.to_string());
     let target_prefix = format!("{target_path}{}", std::path::MAIN_SEPARATOR);
 
     let items: Vec<SingleMainListModel> = model.iter().collect();
@@ -129,7 +146,11 @@ fn select_all_from_folder_impl(app: &MainWindow, idx: usize, recursive: bool) {
         if items[i].header_row {
             return false;
         }
-        let p = items[i].val_str.iter().nth(path_idx).map_or_default(|s| s.as_str().to_owned());
+        let p = items[i]
+            .val_str
+            .iter()
+            .nth(path_idx)
+            .map_or_default(|s| s.as_str().to_owned());
         if recursive {
             p == target_path || p.starts_with(&target_prefix)
         } else {
@@ -169,7 +190,9 @@ fn select_all_from_folder_impl(app: &MainWindow, idx: usize, recursive: bool) {
             }
 
             let currently_checked = (group_start..group_end).filter(|&j| items[j].checked).count();
-            let matching_unchecked: Vec<usize> = (group_start..group_end).filter(|&j| path_matches(j) && !items[j].checked).collect();
+            let matching_unchecked: Vec<usize> = (group_start..group_end)
+                .filter(|&j| path_matches(j) && !items[j].checked)
+                .collect();
             let would_be_checked = currently_checked + matching_unchecked.len();
 
             if is_reference {
@@ -237,7 +260,12 @@ fn connect_exclude_parent_folder(app: &MainWindow) {
             .val_str
             .iter()
             .nth(path_idx)
-            .unwrap_or_else(|| panic!("path_idx={path_idx} out of bounds, full val_str={:?}", row.val_str.iter().collect::<Vec<_>>()))
+            .unwrap_or_else(|| {
+                panic!(
+                    "path_idx={path_idx} out of bounds, full val_str={:?}",
+                    row.val_str.iter().collect::<Vec<_>>()
+                )
+            })
             .to_string();
         add_excluded_paths(&app.global::<Settings>(), std::slice::from_ref(&path));
 
@@ -280,19 +308,36 @@ fn connect_exclude_item(app: &MainWindow) {
             .val_str
             .iter()
             .nth(path_idx)
-            .unwrap_or_else(|| panic!("path_idx={path_idx} out of bounds, full val_str={:?}", row.val_str.iter().collect::<Vec<_>>()))
+            .unwrap_or_else(|| {
+                panic!(
+                    "path_idx={path_idx} out of bounds, full val_str={:?}",
+                    row.val_str.iter().collect::<Vec<_>>()
+                )
+            })
             .to_string();
         let name = row
             .val_str
             .iter()
             .nth(name_idx)
-            .unwrap_or_else(|| panic!("name_idx={name_idx} out of bounds, full val_str={:?}", row.val_str.iter().collect::<Vec<_>>()))
+            .unwrap_or_else(|| {
+                panic!(
+                    "name_idx={name_idx} out of bounds, full val_str={:?}",
+                    row.val_str.iter().collect::<Vec<_>>()
+                )
+            })
             .to_string();
-        let full_path = std::path::PathBuf::from(&path).join(&name).to_string_lossy().to_string();
+        let full_path = std::path::PathBuf::from(&path)
+            .join(&name)
+            .to_string_lossy()
+            .to_string();
         add_excluded_paths(&app.global::<Settings>(), &[full_path]);
 
         // Remove the specific item from results.
-        let new_items: Vec<SingleMainListModel> = model.iter().enumerate().filter_map(|(i, r)| if i == idx { None } else { Some(r) }).collect();
+        let new_items: Vec<SingleMainListModel> = model
+            .iter()
+            .enumerate()
+            .filter_map(|(i, r)| if i == idx { None } else { Some(r) })
+            .collect();
         replace_results_after_removal(&app, active_tab, new_items);
     });
 }
@@ -315,7 +360,12 @@ fn connect_copy_file_name(app: &MainWindow) {
             .val_str
             .iter()
             .nth(name_idx)
-            .unwrap_or_else(|| panic!("name_idx={name_idx} out of bounds, full val_str={:?}", row.val_str.iter().collect::<Vec<_>>()))
+            .unwrap_or_else(|| {
+                panic!(
+                    "name_idx={name_idx} out of bounds, full val_str={:?}",
+                    row.val_str.iter().collect::<Vec<_>>()
+                )
+            })
             .to_string();
         set_clipboard(name);
     });
@@ -339,7 +389,12 @@ fn connect_copy_parent_folder_path(app: &MainWindow) {
             .val_str
             .iter()
             .nth(path_idx)
-            .unwrap_or_else(|| panic!("path_idx={path_idx} out of bounds, full val_str={:?}", row.val_str.iter().collect::<Vec<_>>()))
+            .unwrap_or_else(|| {
+                panic!(
+                    "path_idx={path_idx} out of bounds, full val_str={:?}",
+                    row.val_str.iter().collect::<Vec<_>>()
+                )
+            })
             .to_string();
         set_clipboard(path);
     });
@@ -364,15 +419,29 @@ fn connect_copy_full_path(app: &MainWindow) {
             .val_str
             .iter()
             .nth(name_idx)
-            .unwrap_or_else(|| panic!("name_idx={name_idx} out of bounds, full val_str={:?}", row.val_str.iter().collect::<Vec<_>>()))
+            .unwrap_or_else(|| {
+                panic!(
+                    "name_idx={name_idx} out of bounds, full val_str={:?}",
+                    row.val_str.iter().collect::<Vec<_>>()
+                )
+            })
             .to_string();
         let path = row
             .val_str
             .iter()
             .nth(path_idx)
-            .unwrap_or_else(|| panic!("path_idx={path_idx} out of bounds, full val_str={:?}", row.val_str.iter().collect::<Vec<_>>()))
+            .unwrap_or_else(|| {
+                panic!(
+                    "path_idx={path_idx} out of bounds, full val_str={:?}",
+                    row.val_str.iter().collect::<Vec<_>>()
+                )
+            })
             .to_string();
-        let full_path = if path.is_empty() { name } else { format!("{path}{MAIN_SEPARATOR}{name}") };
+        let full_path = if path.is_empty() {
+            name
+        } else {
+            format!("{path}{MAIN_SEPARATOR}{name}")
+        };
         set_clipboard(full_path);
     });
 }

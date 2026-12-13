@@ -4,6 +4,7 @@ import { GuiState } from "../globals/gui_state.slint";
 import { Translations } from "../globals/translations.slint";
 import { Settings } from "../globals/settings.slint";
 import { Callabler } from "../globals/callabler.slint";
+import { MediaRecoveryState } from "../globals/media_recovery_state.slint";
 import { FolderMirrorState } from "../globals/folder_mirror_state.slint";
 
 export component VisibilityButton inherits Button {
@@ -144,6 +145,16 @@ export component ActionButtons inherits HorizontalLayout {
         colorize-icon: true;
         if Settings.show_only_icons: Tooltip { text: @markdown("\{Translations.folder_mirror_title_text}"); }
         clicked => { root.show_folder_mirror_popup(); }
+    }
+
+    if MediaRecoveryState.supported && active_tab == ActiveTab.ExactFilenames && !root.mirror_results_visible: Button {
+        height: parent.height;
+        enabled: !scanning && !processing && !GuiState.file_dialog_open && !FolderMirrorState.busy;
+        text: Settings.show_only_icons ? "" : Translations.recovery_title_text;
+        icon: @image-url("../../icons/krokiet_type_image.svg");
+        colorize-icon: true;
+        if Settings.show_only_icons: Tooltip { text: @markdown("\{Translations.recovery_title_text}"); }
+        clicked => { MediaRecoveryState.opened = true; }
     }
 
     if GuiState.privacy_available && active_tab == ActiveTab.ExactFilenames && !root.mirror_results_visible: Button {

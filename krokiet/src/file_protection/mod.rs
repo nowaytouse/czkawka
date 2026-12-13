@@ -1,10 +1,12 @@
 pub(crate) mod connect;
 
-use std::collections::HashSet;
-use std::fs::{self, File};
-use std::io::Write;
-use std::path::{Path, PathBuf};
-use std::sync::{LazyLock, Mutex};
+use std::{
+    collections::HashSet,
+    fs::{self, File},
+    io::Write,
+    path::{Path, PathBuf},
+    sync::{LazyLock, Mutex},
+};
 
 use czkawka_core::common::config_cache_path::get_config_cache_path;
 use log::{debug, error, info, warn};
@@ -55,7 +57,10 @@ impl ProtectedFiles {
         if errors.is_empty() {
             Self::default()
         } else {
-            Self::unavailable(format!("Failed to load the protected files list: {}", errors.join("; ")))
+            Self::unavailable(format!(
+                "Failed to load the protected files list: {}",
+                errors.join("; ")
+            ))
         }
     }
 
@@ -73,28 +78,35 @@ impl ProtectedFiles {
             .ok_or_else(|| format!("Protected files path has no parent: {}", config_file.display()))?;
         fs::create_dir_all(parent).map_err(|error| format!("Failed to create {}: {error}", parent.display()))?;
 
-        let content = serde_json::to_vec_pretty(self).map_err(|error| format!("Failed to serialize protected files: {error}"))?;
+        let content =
+            serde_json::to_vec_pretty(self).map_err(|error| format!("Failed to serialize protected files: {error}"))?;
         let temporary_file = temporary_path(config_file);
         let backup_file = backup_path(config_file);
 
-        let mut output = File::create(&temporary_file).map_err(|error| format!("Failed to create {}: {error}", temporary_file.display()))?;
+        let mut output = File::create(&temporary_file)
+            .map_err(|error| format!("Failed to create {}: {error}", temporary_file.display()))?;
         output
             .write_all(&content)
             .and_then(|()| output.sync_all())
             .map_err(|error| format!("Failed to write {}: {error}", temporary_file.display()))?;
 
         if backup_file.exists() {
-            fs::remove_file(&backup_file).map_err(|error| format!("Failed to remove stale backup {}: {error}", backup_file.display()))?;
+            fs::remove_file(&backup_file)
+                .map_err(|error| format!("Failed to remove stale backup {}: {error}", backup_file.display()))?;
         }
         if config_file.exists() {
-            fs::rename(config_file, &backup_file).map_err(|error| format!("Failed to back up {}: {error}", config_file.display()))?;
+            fs::rename(config_file, &backup_file)
+                .map_err(|error| format!("Failed to back up {}: {error}", config_file.display()))?;
         }
 
         if let Err(error) = fs::rename(&temporary_file, config_file) {
             if backup_file.exists()
                 && let Err(restore_error) = fs::rename(&backup_file, config_file)
             {
-                error!("Failed to restore protected files backup {}: {restore_error}", backup_file.display());
+                error!(
+                    "Failed to restore protected files backup {}: {restore_error}",
+                    backup_file.display()
+                );
             }
             let _ = fs::remove_file(&temporary_file);
             return Err(format!("Failed to replace {}: {error}", config_file.display()));
@@ -103,7 +115,10 @@ impl ProtectedFiles {
         if backup_file.exists()
             && let Err(error) = fs::remove_file(&backup_file)
         {
-            warn!("Failed to remove protected files backup {}: {error}", backup_file.display());
+            warn!(
+                "Failed to remove protected files backup {}: {error}",
+                backup_file.display()
+            );
         }
         debug!("Saved {} protected files to {:?}", self.files.len(), config_file);
         Ok(())
@@ -202,9 +217,7 @@ pub static PROTECTED_FILES: LazyLock<Mutex<ProtectedFiles>> = LazyLock::new(|| {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashSet;
-    use std::path::PathBuf;
-    use std::{env, fs};
+    use std::{collections::HashSet, env, fs, path::PathBuf};
 
     use super::{ProtectedFiles, backup_path};
 
@@ -233,7 +246,11 @@ mod tests {
         fs::write(&blocker, "file").unwrap();
         let mut protected_files = original.clone();
         let changed = HashSet::from([PathBuf::from("/replacement")]);
-        assert!(protected_files.commit_files_to(changed, &blocker.join("protected_files.json")).is_err());
+        assert!(
+            protected_files
+                .commit_files_to(changed, &blocker.join("protected_files.json"))
+                .is_err()
+        );
         assert_eq!(protected_files.files, original.files);
         fs::remove_dir_all(temp_dir).unwrap();
     }

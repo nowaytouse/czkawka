@@ -1,35 +1,37 @@
-pub(super) mod hash;
+pub(crate) mod hash;
 mod replica;
 mod similarity;
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::ffi::OsString;
-use std::path::{Path, PathBuf};
-use std::time::SystemTime;
-use std::{fs, io};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    ffi::OsString,
+    fs, io,
+    path::{Path, PathBuf},
+    time::SystemTime,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum EntryKind {
+pub(crate) enum EntryKind {
     File,
     Directory,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct EntryStamp {
-    pub(super) kind: EntryKind,
-    pub(super) len: u64,
+pub(crate) struct EntryStamp {
+    pub(crate) kind: EntryKind,
+    pub(crate) len: u64,
     modified: SystemTime,
     created: Option<SystemTime>,
     #[cfg(any(unix, windows))]
-    pub(super) device: u64,
+    pub(crate) device: u64,
     #[cfg(any(unix, windows))]
     inode: u64,
     #[cfg(any(unix, windows))]
-    links: u64,
+    pub(crate) links: u64,
 }
 
 impl EntryStamp {
-    pub(super) fn read(path: &Path) -> io::Result<Self> {
+    pub(crate) fn read(path: &Path) -> io::Result<Self> {
         #[cfg(windows)]
         let (metadata, device, inode, links) = windows_metadata(path)?;
         #[cfg(not(windows))]
@@ -42,7 +44,11 @@ impl EntryStamp {
         )
     }
 
-    fn from_metadata(path: &Path, metadata: &fs::Metadata, #[cfg(windows)] (device, inode, links): (u64, u64, u64)) -> io::Result<Self> {
+    fn from_metadata(
+        path: &Path,
+        metadata: &fs::Metadata,
+        #[cfg(windows)] (device, inode, links): (u64, u64, u64),
+    ) -> io::Result<Self> {
         let kind = if metadata.is_file() {
             EntryKind::File
         } else if metadata.is_dir() {
@@ -69,7 +75,7 @@ impl EntryStamp {
         })
     }
 
-    pub(super) fn same_identity(&self, other: &Self) -> bool {
+    pub(crate) fn same_identity(&self, other: &Self) -> bool {
         if self.kind != other.kind {
             return false;
         }
@@ -104,7 +110,9 @@ fn windows_metadata(path: &Path) -> io::Result<(fs::Metadata, u64, u64, u64)> {
 fn windows_handle_metadata(path: &Path, file: &fs::File) -> io::Result<(fs::Metadata, u64, u64, u64)> {
     use std::os::windows::io::AsRawHandle;
 
-    use windows_sys::Win32::Storage::FileSystem::{BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_REPARSE_POINT, GetFileInformationByHandle};
+    use windows_sys::Win32::Storage::FileSystem::{
+        BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_REPARSE_POINT, GetFileInformationByHandle,
+    };
 
     let mut info = BY_HANDLE_FILE_INFORMATION::default();
     // The handle stays open and info is writable for the duration of the API call.
@@ -118,7 +126,12 @@ fn windows_handle_metadata(path: &Path, file: &fs::File) -> io::Result<(fs::Meta
     if inode == 0 {
         return Err(invalid(path, "The filesystem did not report a file identity"));
     }
-    Ok((at(path, file.metadata())?, u64::from(info.dwVolumeSerialNumber), inode, u64::from(info.nNumberOfLinks)))
+    Ok((
+        at(path, file.metadata())?,
+        u64::from(info.dwVolumeSerialNumber),
+        inode,
+        u64::from(info.nNumberOfLinks),
+    ))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -207,7 +220,9 @@ pub(super) fn build_plan_in_mode(a: &Path, b: &Path, archive: Option<&Path>, mod
     let (b, b_root) = canonical_root(b)?;
     let c = match archive {
         Some(path) => path,
-        None => a.parent().ok_or_else(|| invalid(&a, "Select a folder below the filesystem root"))?,
+        None => a
+            .parent()
+            .ok_or_else(|| invalid(&a, "Select a folder below the filesystem root"))?,
     };
     let (c, c_root) = canonical_root(c)?;
     validate_disjoint(&a, &a_root, &b, &b_root)?;
@@ -221,7 +236,10 @@ pub(super) fn build_plan_in_mode(a: &Path, b: &Path, archive: Option<&Path>, mod
     let b_entries = inventory(&b, &b_root, [&a_root, &c_root], &mut visited)?;
     for (path, entry) in &a_entries {
         if mode != MirrorMode::Replica && b_entries.get(path).is_some_and(|other| entry.kind != other.kind) {
-            return Err(invalid(&a.join(path), "File and directory conflict with the template at this relative path"));
+            return Err(invalid(
+                &a.join(path),
+                "File and directory conflict with the template at this relative path",
+            ));
         }
     }
 
@@ -306,7 +324,11 @@ impl Plan {
     }
 
     fn classify_directories(&mut self) {
-        let retained: BTreeSet<_> = self.ambiguous.iter().flat_map(|path| path.ancestors().skip(1)).collect();
+        let retained: BTreeSet<_> = self
+            .ambiguous
+            .iter()
+            .flat_map(|path| path.ancestors().skip(1))
+            .collect();
         self.create_dirs = self
             .b_entries
             .iter()
@@ -317,10 +339,15 @@ impl Plan {
         self.archive_dirs = self
             .a_entries
             .iter()
-            .filter(|(path, entry)| entry.kind == EntryKind::Directory && !self.b_entries.contains_key(*path) && !retained.contains(path.as_path()))
+            .filter(|(path, entry)| {
+                entry.kind == EntryKind::Directory
+                    && !self.b_entries.contains_key(*path)
+                    && !retained.contains(path.as_path())
+            })
             .map(|(path, _)| path.clone())
             .collect();
-        self.archive_dirs.sort_by_key(|path| std::cmp::Reverse(path.components().count()));
+        self.archive_dirs
+            .sort_by_key(|path| std::cmp::Reverse(path.components().count()));
     }
 
     fn check_new_destinations(&self) -> io::Result<()> {
@@ -328,11 +355,24 @@ impl Plan {
         {
             check_case_collisions(
                 &self.a,
-                self.create_dirs.iter().chain(self.move_files.iter().map(|item| &item.destination)).map(PathBuf::as_path),
+                self.create_dirs
+                    .iter()
+                    .chain(self.move_files.iter().map(|item| &item.destination))
+                    .map(PathBuf::as_path),
             )?;
-            check_case_collisions(&self.c, self.archive_dirs.iter().chain(&self.archive_files).map(PathBuf::as_path))?;
+            check_case_collisions(
+                &self.c,
+                self.archive_dirs
+                    .iter()
+                    .chain(&self.archive_files)
+                    .map(PathBuf::as_path),
+            )?;
         }
-        for relative in self.create_dirs.iter().chain(self.move_files.iter().map(|item| &item.destination)) {
+        for relative in self
+            .create_dirs
+            .iter()
+            .chain(self.move_files.iter().map(|item| &item.destination))
+        {
             let path = self.a.join(relative);
             match fs::symlink_metadata(&path) {
                 Ok(_) => {
@@ -355,14 +395,22 @@ fn check_case_collisions<'a>(root: &Path, paths: impl Iterator<Item = &'a Path>)
     let mut folded = BTreeMap::new();
     for path in paths {
         for parent in path.ancestors().take_while(|path| !path.as_os_str().is_empty()) {
-            let key: String = parent.to_string_lossy().nfd().flat_map(char::to_uppercase).nfd().collect();
+            let key: String = parent
+                .to_string_lossy()
+                .nfd()
+                .flat_map(char::to_uppercase)
+                .nfd()
+                .collect();
             let previous = folded.insert(key, parent);
             if let Some(other) = previous
                 && other != parent
             {
                 return Err(invalid(
                     &root.join(parent),
-                    &format!("Destination may collide with {} on a case-insensitive filesystem", root.join(other).display()),
+                    &format!(
+                        "Destination may collide with {} on a case-insensitive filesystem",
+                        root.join(other).display()
+                    ),
                 ));
             }
         }
@@ -371,7 +419,9 @@ fn check_case_collisions<'a>(root: &Path, paths: impl Iterator<Item = &'a Path>)
 }
 
 fn is_recovery_directory(path: &Path) -> bool {
-    path.file_name().and_then(|name| name.to_str()).is_some_and(|name| name.starts_with(".krokiet-recovery-"))
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.starts_with(".krokiet-recovery-"))
 }
 
 fn canonical_root(path: &Path) -> io::Result<(PathBuf, EntryStamp)> {
@@ -417,7 +467,12 @@ fn validate_disjoint(left: &Path, left_stamp: &EntryStamp, right: &Path, right_s
     Ok(())
 }
 
-fn inventory(root: &Path, root_stamp: &EntryStamp, other_roots: [&EntryStamp; 2], visited: &mut BTreeSet<(u64, u64)>) -> io::Result<BTreeMap<PathBuf, EntryStamp>> {
+fn inventory(
+    root: &Path,
+    root_stamp: &EntryStamp,
+    other_roots: [&EntryStamp; 2],
+    visited: &mut BTreeSet<(u64, u64)>,
+) -> io::Result<BTreeMap<PathBuf, EntryStamp>> {
     let mut entries = BTreeMap::new();
     let mut pending = vec![PathBuf::new()];
     #[cfg(any(unix, windows))]
@@ -434,7 +489,10 @@ fn inventory(root: &Path, root_stamp: &EntryStamp, other_roots: [&EntryStamp; 2]
                 return Err(invalid(&path, "Non-UTF-8 names are not supported"));
             }
             if is_recovery_directory(&path) {
-                return Err(invalid(&path, "This tree contains organizer recovery records. Choose a narrower folder."));
+                return Err(invalid(
+                    &path,
+                    "This tree contains organizer recovery records. Choose a narrower folder.",
+                ));
             }
             let stamp = EntryStamp::read(&path)?;
             #[cfg(any(unix, windows))]
@@ -444,7 +502,9 @@ fn inventory(root: &Path, root_stamp: &EntryStamp, other_roots: [&EntryStamp; 2]
             let child = relative.join(name);
             if stamp.kind == EntryKind::Directory {
                 #[cfg(any(unix, windows))]
-                if !visited.insert((stamp.device, stamp.inode)) || other_roots.iter().any(|root| stamp.same_identity(root)) {
+                if !visited.insert((stamp.device, stamp.inode))
+                    || other_roots.iter().any(|root| stamp.same_identity(root))
+                {
                     return Err(invalid(&path, "Directory aliases another scanned or selected folder"));
                 }
                 pending.push(child.clone());

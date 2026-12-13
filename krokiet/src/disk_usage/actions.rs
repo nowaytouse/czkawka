@@ -1,18 +1,25 @@
-use std::io::ErrorKind;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::Ordering;
-use std::sync::mpsc::{Sender, channel};
-use std::sync::{Arc, OnceLock};
-use std::thread;
+use std::{
+    io::ErrorKind,
+    path::{Path, PathBuf},
+    sync::{
+        Arc, OnceLock,
+        atomic::Ordering,
+        mpsc::{Sender, channel},
+    },
+    thread,
+};
 
 use czkawka_core::common::fs_ops::trash_delete;
 use log::error;
 use slint::ComponentHandle;
 
-use crate::connect_row_selection::clipboard::set_clipboard;
-use crate::disk_usage::view::{ChartContext, refresh_after_zoom, selected_address};
-use crate::file_protection::{PROTECTED_FILES, ProtectedFiles};
-use crate::{GuiState, MainWindow, flk};
+use crate::{
+    GuiState, MainWindow,
+    connect_row_selection::clipboard::set_clipboard,
+    disk_usage::view::{ChartContext, refresh_after_zoom, selected_address},
+    file_protection::{PROTECTED_FILES, ProtectedFiles},
+    flk,
+};
 
 fn path_of(context: &ChartContext, address: &[u32]) -> Option<PathBuf> {
     let models = context.shared_models.lock().expect("Mutex poisoned");
@@ -33,7 +40,11 @@ pub(super) fn open_address(context: &ChartContext, address: &[u32], parent: bool
     let Some(path) = path_of(context, address) else {
         return;
     };
-    let target = if parent { path.parent().map_or(path.clone(), Path::to_path_buf) } else { path };
+    let target = if parent {
+        path.parent().map_or(path.clone(), Path::to_path_buf)
+    } else {
+        path
+    };
     if let Some(queue) = open_queue()
         && let Err(e) = queue.send(target)
     {
@@ -83,10 +94,13 @@ pub(super) fn move_selected_to_trash(app: &MainWindow, context: &Arc<ChartContex
     let (weak, context) = (app.as_weak(), Arc::clone(context));
     let trash_flag = Arc::clone(&context);
     let spawned = thread::Builder::new().name("disk-usage-trash".into()).spawn(move || {
-        let result = PROTECTED_FILES.lock().map_err(|error| error.to_string()).and_then(|protected| {
-            check_trash_protection(&path, &protected)?;
-            trash_delete(&path)
-        });
+        let result = PROTECTED_FILES
+            .lock()
+            .map_err(|error| error.to_string())
+            .and_then(|protected| {
+                check_trash_protection(&path, &protected)?;
+                trash_delete(&path)
+            });
         context.trash_in_progress.store(false, Ordering::Release);
         let shown = weak.upgrade_in_event_loop(move |app| match result {
             Ok(()) => remove_from_chart(&app, &context, &path),
@@ -113,13 +127,20 @@ fn check_trash_protection(path: &Path, protected: &ProtectedFiles) -> Result<(),
     if protected.files.is_empty() {
         return Ok(());
     }
-    let resolved = path.canonicalize().map_err(|error| format!("Cannot resolve {}: {error}", path.display()))?;
+    let resolved = path
+        .canonicalize()
+        .map_err(|error| format!("Cannot resolve {}: {error}", path.display()))?;
     for protected_path in &protected.files {
         let is_descendant = protected_path.starts_with(path)
             || match protected_path.canonicalize() {
                 Ok(entry) => entry.starts_with(&resolved),
                 Err(error) if error.kind() == ErrorKind::NotFound => false,
-                Err(error) => return Err(format!("Cannot resolve protected path {}: {error}", protected_path.display())),
+                Err(error) => {
+                    return Err(format!(
+                        "Cannot resolve protected path {}: {error}",
+                        protected_path.display()
+                    ));
+                }
             };
         if is_descendant {
             return Err(format!("Protected path: {}", protected_path.display()));
@@ -209,7 +230,9 @@ mod tests {
     fn trash_is_blocked_when_folder_contains_a_protected_file() {
         let root = std::env::temp_dir();
         let mut protected = ProtectedFiles::default();
-        protected.files.insert(root.join("czkawka-protected-fixture").join("kept.txt"));
+        protected
+            .files
+            .insert(root.join("czkawka-protected-fixture").join("kept.txt"));
 
         let error = check_trash_protection(&root, &protected).unwrap_err();
         assert!(error.contains("kept.txt"));

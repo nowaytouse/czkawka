@@ -1,16 +1,21 @@
-use std::collections::HashSet;
-use std::fs::{self, OpenOptions};
-use std::io::{self, Write};
-use std::path::{Component, Path, PathBuf};
+use std::{
+    collections::HashSet,
+    fs::{self, OpenOptions},
+    io::{self, Write},
+    path::{Component, Path, PathBuf},
+};
 
 use serde::Serialize;
 
-use super::Report;
-use super::plan::{EntryKind, EntryStamp, MirrorMode, Plan, build_plan_in_mode, hash};
+use super::{
+    Report,
+    plan::{EntryKind, EntryStamp, MirrorMode, Plan, build_plan_in_mode, hash},
+};
 
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
 pub(super) fn check_volume(plan: &Plan) -> io::Result<()> {
-    let same_volume = plan.a_root.device == plan.c_root.device && plan.a_entries.values().all(|entry| entry.device == plan.a_root.device);
+    let same_volume = plan.a_root.device == plan.c_root.device
+        && plan.a_entries.values().all(|entry| entry.device == plan.a_root.device);
     #[cfg(windows)]
     let same_volume = same_volume && plan.a.components().next() == plan.c.components().next();
     if !same_volume {
@@ -36,22 +41,42 @@ pub(super) fn apply(plan: &Plan, reference_dirs: &[PathBuf], protected: &HashSet
     })
 }
 
-fn apply_with_trash(plan: &Plan, reference_dirs: &[PathBuf], protected: &HashSet<PathBuf>, trash_batch: impl FnOnce(&Path) -> io::Result<()>) -> io::Result<Report> {
-    let mut fresh = build_plan_in_mode(&plan.a, &plan.b, (!plan.grouped_trash).then_some(plan.c.as_path()), plan.mode)?;
+fn apply_with_trash(
+    plan: &Plan,
+    reference_dirs: &[PathBuf],
+    protected: &HashSet<PathBuf>,
+    trash_batch: impl FnOnce(&Path) -> io::Result<()>,
+) -> io::Result<Report> {
+    let mut fresh = build_plan_in_mode(
+        &plan.a,
+        &plan.b,
+        (!plan.grouped_trash).then_some(plan.c.as_path()),
+        plan.mode,
+    )?;
     // Sibling activity beside A does not affect a new, exclusively created Trash batch.
     if plan.grouped_trash && fresh.c_root.same_identity(&plan.c_root) {
         fresh.c_root = plan.c_root.clone();
     }
     if &fresh != plan {
-        return Err(io::Error::other("The folders changed after preview. Preview the new plan before applying it."));
+        return Err(io::Error::other(
+            "The folders changed after preview. Preview the new plan before applying it.",
+        ));
     }
     if !plan.has_changes() {
         return Err(io::Error::other("The preview contains no operations to apply"));
     }
     check_safety(plan, reference_dirs, protected)?;
 
-    let archive = create_archive(&plan.c, if plan.grouped_trash { ".krokiet-recovery-" } else { "krokiet-mirror-" })?;
-    let (files, batch_name) = if plan.grouped_trash && (!plan.archive_files.is_empty() || !plan.archive_dirs.is_empty()) {
+    let archive = create_archive(
+        &plan.c,
+        if plan.grouped_trash {
+            ".krokiet-recovery-"
+        } else {
+            "krokiet-mirror-"
+        },
+    )?;
+    let (files, batch_name) = if plan.grouped_trash && (!plan.archive_files.is_empty() || !plan.archive_dirs.is_empty())
+    {
         let batch = create_archive(&archive, "C-Krokiet-")?;
         let name = batch
             .file_name()
@@ -67,7 +92,10 @@ fn apply_with_trash(plan: &Plan, reference_dirs: &[PathBuf], protected: &HashSet
     let operations = operations(plan, &files);
     let mut completed = 0;
     let result = (|| -> io::Result<()> {
-        let receipt = OpenOptions::new().write(true).create_new(true).open(archive.join("plan.json"))?;
+        let receipt = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(archive.join("plan.json"))?;
         serde_json::to_writer_pretty(
             &receipt,
             &serde_json::json!({
@@ -86,7 +114,10 @@ fn apply_with_trash(plan: &Plan, reference_dirs: &[PathBuf], protected: &HashSet
             }),
         )?;
         receipt.sync_all()?;
-        let mut journal = OpenOptions::new().write(true).create_new(true).open(archive.join("completed.jsonl"))?;
+        let mut journal = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(archive.join("completed.jsonl"))?;
         let archive_stamp = EntryStamp::read(&archive)?;
         let files_stamp = EntryStamp::read(&files)?;
         for operation in &operations {
@@ -103,11 +134,18 @@ fn apply_with_trash(plan: &Plan, reference_dirs: &[PathBuf], protected: &HashSet
         if batch_name.is_some() {
             ensure_root(&archive, &archive_stamp)?;
             ensure_root(&files, &files_stamp)?;
-            trash_batch(&files).map_err(|error| io::Error::other(format!("Could not send the batch to Trash: {error}. Recover it at {files:?}")))?;
+            trash_batch(&files).map_err(|error| {
+                io::Error::other(format!(
+                    "Could not send the batch to Trash: {error}. Recover it at {files:?}"
+                ))
+            })?;
         }
         if plan.mode == MirrorMode::Replica {
             plan.verify_replica().map_err(|error| match &batch_name {
-                Some(name) => io::Error::new(error.kind(), format!("{error}. Replaced and extra items were sent to Trash in {name}")),
+                Some(name) => io::Error::new(
+                    error.kind(),
+                    format!("{error}. Replaced and extra items were sent to Trash in {name}"),
+                ),
                 None => error,
             })?;
         }
@@ -150,7 +188,9 @@ fn check_references(plan: &Plan, reference_dirs: &[PathBuf]) -> io::Result<()> {
     for reference in reference_dirs {
         let reference = resolve_protection_path(reference)?;
         if overlaps(&plan.a, &reference) || (!plan.grouped_trash && overlaps(&plan.c, &reference)) {
-            return Err(io::Error::other(format!("A and the archive must be outside configured reference folders: {reference:?}")));
+            return Err(io::Error::other(format!(
+                "A and the archive must be outside configured reference folders: {reference:?}"
+            )));
         }
     }
     Ok(())
@@ -165,15 +205,25 @@ fn check_protected(plan: &Plan, protected: &HashSet<PathBuf>) -> io::Result<()> 
             .chain(&plan.archive_dirs)
             .chain(&plan.create_dirs)
             .chain(&plan.copy_files)
-            .chain(plan.move_files.iter().flat_map(|item| [&item.source, &item.destination]));
-        if affected.into_iter().any(|path| overlaps(&plan.a.join(path), &canonical)) || (!plan.grouped_trash && overlaps(&plan.c, &canonical)) {
-            return Err(io::Error::other(format!("The mirror plan would touch a protected path: {saved:?}")));
+            .chain(
+                plan.move_files
+                    .iter()
+                    .flat_map(|item| [&item.source, &item.destination]),
+            );
+        if affected
+            .into_iter()
+            .any(|path| overlaps(&plan.a.join(path), &canonical))
+            || (!plan.grouped_trash && overlaps(&plan.c, &canonical))
+        {
+            return Err(io::Error::other(format!(
+                "The mirror plan would touch a protected path: {saved:?}"
+            )));
         }
     }
     Ok(())
 }
 
-fn resolve_protection_path(path: &Path) -> io::Result<PathBuf> {
+pub(crate) fn resolve_protection_path(path: &Path) -> io::Result<PathBuf> {
     let absolute = std::path::absolute(path).map_err(|error| path_error(path, &error))?;
     for ancestor in absolute.ancestors() {
         match fs::canonicalize(ancestor) {
@@ -191,7 +241,7 @@ fn resolve_protection_path(path: &Path) -> io::Result<PathBuf> {
     Err(io::Error::other(format!("Cannot resolve protected path: {absolute:?}")))
 }
 
-fn overlaps(first: &Path, second: &Path) -> bool {
+pub(crate) fn overlaps(first: &Path, second: &Path) -> bool {
     if first.starts_with(second) || second.starts_with(first) {
         return true;
     }
@@ -225,14 +275,18 @@ fn operations(plan: &Plan, files: &Path) -> Vec<Operation> {
     });
     if plan.mode == MirrorMode::Replica {
         result.extend(archive_dirs);
-        result.extend(plan.create_dirs.iter().map(|path| Operation::CreateFolder { destination: plan.a.join(path) }));
+        result.extend(plan.create_dirs.iter().map(|path| Operation::CreateFolder {
+            destination: plan.a.join(path),
+        }));
         result.extend(plan.copy_files.iter().map(|path| Operation::CopyTemplate {
             source: plan.b.join(path),
             destination: plan.a.join(path),
         }));
         return result;
     }
-    result.extend(plan.create_dirs.iter().map(|path| Operation::CreateFolder { destination: plan.a.join(path) }));
+    result.extend(plan.create_dirs.iter().map(|path| Operation::CreateFolder {
+        destination: plan.a.join(path),
+    }));
     result.extend(plan.move_files.iter().map(|item| Operation::MoveFile {
         source: plan.a.join(&item.source),
         destination: plan.a.join(&item.destination),
@@ -244,7 +298,11 @@ fn operations(plan: &Plan, files: &Path) -> Vec<Operation> {
 fn perform_operation(operation: &Operation, plan: &Plan, archive: &Path) -> io::Result<()> {
     match operation {
         Operation::ArchiveFile { source, destination } | Operation::MoveFile { source, destination } => {
-            let destination_root = if matches!(operation, Operation::ArchiveFile { .. }) { archive } else { &plan.a };
+            let destination_root = if matches!(operation, Operation::ArchiveFile { .. }) {
+                archive
+            } else {
+                &plan.a
+            };
             ensure_parent(&plan.a, source, false)?;
             ensure_parent(destination_root, destination, destination_root == archive)?;
             check_source(plan, source, false)?;
@@ -276,11 +334,17 @@ fn copy_template(plan: &Plan, archive_files: &Path, source: &Path, destination: 
     let stamp = &plan.b_entries[relative];
     let file = hash::open_for_hash(source).map_err(|error| path_error(source, &error))?;
     if hash::content_stamp(source, &file, plan.mode)? != *stamp {
-        return Err(io::Error::other(format!("Template file changed before copying: {source:?}")));
+        return Err(io::Error::other(format!(
+            "Template file changed before copying: {source:?}"
+        )));
     }
-    let directory = archive_files.parent().ok_or_else(|| io::Error::other("Missing recovery directory"))?;
+    let directory = archive_files
+        .parent()
+        .ok_or_else(|| io::Error::other("Missing recovery directory"))?;
     let recovery_stamp = EntryStamp::read(directory)?;
-    let target_parent = destination.parent().ok_or_else(|| path_error(destination, &io::Error::other("Missing target folder")))?;
+    let target_parent = destination
+        .parent()
+        .ok_or_else(|| path_error(destination, &io::Error::other("Missing target folder")))?;
     let target_stamp = EntryStamp::read(target_parent)?;
     let mut stage = tempfile::NamedTempFile::new_in(directory)?;
     let mut reader = (&file).take(stamp.len);
@@ -292,24 +356,41 @@ fn copy_template(plan: &Plan, archive_files: &Path, source: &Path, destination: 
         || EntryStamp::read(source)? != *stamp
         || czkawka_core::tools::duplicate::blake3_digest(stage.as_file_mut())? != plan.template_hashes[relative]
     {
-        return Err(io::Error::other(format!("Template copy differs from the preview: {source:?}")));
+        return Err(io::Error::other(format!(
+            "Template copy differs from the preview: {source:?}"
+        )));
     }
     publish_copy(plan, stage, destination, &target_stamp, &recovery_stamp)
 }
 
-fn publish_copy(plan: &Plan, stage: tempfile::NamedTempFile, destination: &Path, target_stamp: &EntryStamp, recovery_stamp: &EntryStamp) -> io::Result<()> {
+fn publish_copy(
+    plan: &Plan,
+    stage: tempfile::NamedTempFile,
+    destination: &Path,
+    target_stamp: &EntryStamp,
+    recovery_stamp: &EntryStamp,
+) -> io::Result<()> {
     let (staged_file, mut temp_path) = stage.into_parts();
     // A swapped staging path belongs to someone else, including when cleanup would otherwise run.
     temp_path.disable_cleanup(true);
-    let recovery = temp_path.parent().ok_or_else(|| io::Error::other("Missing staging directory"))?;
+    let recovery = temp_path
+        .parent()
+        .ok_or_else(|| io::Error::other("Missing staging directory"))?;
     ensure_root(recovery, recovery_stamp)?;
     if hash::handle_stamp(&temp_path, &staged_file)? != EntryStamp::read(&temp_path)? {
-        return Err(io::Error::other(format!("Staging file changed before publication: {temp_path:?}")));
+        return Err(io::Error::other(format!(
+            "Staging file changed before publication: {temp_path:?}"
+        )));
     }
     temp_path.disable_cleanup(false);
     ensure_root(&plan.a, &plan.a_root)?;
     ensure_parent(&plan.a, destination, false)?;
-    ensure_root(destination.parent().ok_or_else(|| io::Error::other("Missing target directory"))?, target_stamp)?;
+    ensure_root(
+        destination
+            .parent()
+            .ok_or_else(|| io::Error::other("Missing target directory"))?,
+        target_stamp,
+    )?;
     rename_exclusive(&temp_path, destination)?;
     temp_path.disable_cleanup(true);
     Ok(())
@@ -317,7 +398,10 @@ fn publish_copy(plan: &Plan, stage: tempfile::NamedTempFile, destination: &Path,
 
 fn check_source(plan: &Plan, path: &Path, directory: bool) -> io::Result<()> {
     let relative = path.strip_prefix(&plan.a).map_err(io::Error::other)?;
-    let expected = plan.a_entries.get(relative).ok_or_else(|| io::Error::other("Source is absent from the preview"))?;
+    let expected = plan
+        .a_entries
+        .get(relative)
+        .ok_or_else(|| io::Error::other("Source is absent from the preview"))?;
     let actual = EntryStamp::read(path).map_err(|error| path_error(path, &error))?;
     let unchanged = if directory {
         actual.kind == EntryKind::Directory && actual.same_identity(expected)
@@ -328,7 +412,9 @@ fn check_source(plan: &Plan, path: &Path, directory: bool) -> io::Result<()> {
         if let Some(expected_hash) = plan.source_hashes.get(relative)
             && &hash::fingerprint(path, expected, plan.mode)? != expected_hash
         {
-            return Err(io::Error::other(format!("File contents changed after preview: {path:?}")));
+            return Err(io::Error::other(format!(
+                "File contents changed after preview: {path:?}"
+            )));
         }
         Ok(())
     } else {
@@ -346,7 +432,9 @@ fn ensure_root(path: &Path, original: &EntryStamp) -> io::Result<()> {
 }
 
 fn ensure_parent(root: &Path, path: &Path, create: bool) -> io::Result<()> {
-    let parent = path.parent().ok_or_else(|| io::Error::other("Destination has no parent folder"))?;
+    let parent = path
+        .parent()
+        .ok_or_else(|| io::Error::other("Destination has no parent folder"))?;
     let relative = parent.strip_prefix(root).map_err(io::Error::other)?;
     ensure_directory(root, false)?;
     let mut current = root.to_path_buf();
@@ -364,7 +452,9 @@ fn ensure_directory(path: &Path, create: bool) -> io::Result<()> {
     match EntryStamp::read(path) {
         Ok(stamp) if stamp.kind == EntryKind::Directory => Ok(()),
         Ok(_) => Err(io::Error::other(format!("Expected a regular directory: {path:?}"))),
-        Err(error) if create && error.kind() == io::ErrorKind::NotFound => make_directory(path).map_err(|error| path_error(path, &error)),
+        Err(error) if create && error.kind() == io::ErrorKind::NotFound => {
+            make_directory(path).map_err(|error| path_error(path, &error))
+        }
         Err(error) => Err(path_error(path, &error)),
     }
 }
@@ -374,7 +464,12 @@ fn path_error(path: &Path, error: &io::Error) -> io::Error {
 }
 
 fn rename_exclusive(source: &Path, destination: &Path) -> io::Result<()> {
-    rename_no_replace(source, destination).map_err(|error| io::Error::new(error.kind(), format!("Could not move {source:?} to {destination:?}: {error}")))
+    rename_no_replace(source, destination).map_err(|error| {
+        io::Error::new(
+            error.kind(),
+            format!("Could not move {source:?} to {destination:?}: {error}"),
+        )
+    })
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -382,7 +477,14 @@ fn rename_no_replace(source: &Path, destination: &Path) -> io::Result<()> {
     use rustix::fs::{RenameFlags, renameat_with};
     let (source_dir, source_name) = open_parent(source)?;
     let (destination_dir, destination_name) = open_parent(destination)?;
-    renameat_with(source_dir, source_name, destination_dir, destination_name, RenameFlags::NOREPLACE).map_err(io::Error::from)
+    renameat_with(
+        source_dir,
+        source_name,
+        destination_dir,
+        destination_name,
+        RenameFlags::NOREPLACE,
+    )
+    .map_err(io::Error::from)
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -446,7 +548,10 @@ fn rename_no_replace(source: &Path, destination: &Path) -> io::Result<()> {
 
 #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 fn rename_no_replace(_source: &Path, _destination: &Path) -> io::Result<()> {
-    Err(io::Error::new(io::ErrorKind::Unsupported, "Non-overwriting rename is unavailable"))
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        "Non-overwriting rename is unavailable",
+    ))
 }
 
 #[cfg(all(test, any(target_os = "linux", target_os = "macos", windows)))]

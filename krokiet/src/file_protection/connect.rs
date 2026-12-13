@@ -3,9 +3,10 @@ use std::path::{MAIN_SEPARATOR, PathBuf};
 use log::info;
 use slint::{ComponentHandle, Model};
 
-use crate::connect_row_selection::checker::set_number_of_enabled_items;
-use crate::file_protection::PROTECTED_FILES;
-use crate::{ActiveTab, Callabler, GuiState, MainWindow, SingleMainListModel};
+use crate::{
+    ActiveTab, Callabler, GuiState, MainWindow, SingleMainListModel,
+    connect_row_selection::checker::set_number_of_enabled_items, file_protection::PROTECTED_FILES,
+};
 
 pub(crate) fn connect_file_protection(app: &MainWindow) {
     // Initialize the protected files count in GUI
@@ -65,9 +66,12 @@ fn connect_protect(app: &MainWindow) {
         };
 
         for (idx, _) in rows {
-            let mut item = model
-                .row_data(idx)
-                .unwrap_or_else(|| panic!("Protect row index {idx} out of bounds (row_count={})", model.row_count()));
+            let mut item = model.row_data(idx).unwrap_or_else(|| {
+                panic!(
+                    "Protect row index {idx} out of bounds (row_count={})",
+                    model.row_count()
+                )
+            });
             item.protected = true;
             item.checked = false;
             model.set_row_data(idx, item);
@@ -112,16 +116,23 @@ fn connect_unprotect(app: &MainWindow) {
         };
 
         for (idx, _) in rows {
-            let mut item = model
-                .row_data(idx)
-                .unwrap_or_else(|| panic!("Unprotect row index {idx} out of bounds (row_count={})", model.row_count()));
+            let mut item = model.row_data(idx).unwrap_or_else(|| {
+                panic!(
+                    "Unprotect row index {idx} out of bounds (row_count={})",
+                    model.row_count()
+                )
+            });
             item.protected = false;
             model.set_row_data(idx, item);
         }
         info!("Unprotected {} files, total: {}", unprotected_count, pf.count());
 
         app.global::<GuiState>().set_protected_files_count(pf.count() as i32);
-        let info = format!("Unprotected {} files (total protected: {})", unprotected_count, pf.count());
+        let info = format!(
+            "Unprotected {} files (total protected: {})",
+            unprotected_count,
+            pf.count()
+        );
         app.global::<GuiState>().set_info_text(info.into());
     });
 }
@@ -214,30 +225,34 @@ fn connect_clear_all(app: &MainWindow) {
 
 fn connect_filter_after_scan(app: &MainWindow) {
     let a = app.as_weak();
-    app.global::<Callabler>().on_filter_protected_files_after_scan(move |scanned_tab| {
-        let app = a.upgrade().expect("Failed to upgrade app :(");
-        let protected = {
-            let pf = PROTECTED_FILES.lock().expect("Failed to lock protected files");
-            pf.files.clone()
-        };
-        if protected.is_empty() {
-            return;
-        }
-        // Defer marking until after scan_ended finishes toggling `scanning` and refreshing the
-        // list. Synchronous set_row_data here was correlated with spurious row activation on macOS.
-        let app_weak = app.as_weak();
-        let _ = slint::invoke_from_event_loop(move || {
-            let Some(app) = app_weak.upgrade() else {
-                return;
+    app.global::<Callabler>()
+        .on_filter_protected_files_after_scan(move |scanned_tab| {
+            let app = a.upgrade().expect("Failed to upgrade app :(");
+            let protected = {
+                let pf = PROTECTED_FILES.lock().expect("Failed to lock protected files");
+                pf.files.clone()
             };
-            mark_protected_in_model(&app, scanned_tab, &protected);
-            info!("Marked protected files in scan results for {scanned_tab:?}");
+            if protected.is_empty() {
+                return;
+            }
+            // Defer marking until after scan_ended finishes toggling `scanning` and refreshing the
+            // list. Synchronous set_row_data here was correlated with spurious row activation on macOS.
+            let app_weak = app.as_weak();
+            let _ = slint::invoke_from_event_loop(move || {
+                let Some(app) = app_weak.upgrade() else {
+                    return;
+                };
+                mark_protected_in_model(&app, scanned_tab, &protected);
+                info!("Marked protected files in scan results for {scanned_tab:?}");
+            });
         });
-    });
 }
 
 fn active_tab_is_tool(app: &MainWindow) -> bool {
-    !matches!(app.global::<GuiState>().get_active_tab(), ActiveTab::Settings | ActiveTab::About)
+    !matches!(
+        app.global::<GuiState>().get_active_tab(),
+        ActiveTab::Settings | ActiveTab::About
+    )
 }
 
 /// Check if a file path is protected. Used as a safety net in delete/move/link/rename operations.
@@ -255,7 +270,11 @@ fn report_storage_error(app: &MainWindow, error: &str) {
 /// Mark rows whose absolute path is in `protected` with `protected = true` (and uncheck them),
 /// in place. Rows are never removed, so row indices stay valid and the selection state does not
 /// need to be reset.
-pub(crate) fn mark_protected_in_model(app: &MainWindow, active_tab: ActiveTab, protected: &std::collections::HashSet<PathBuf>) {
+pub(crate) fn mark_protected_in_model(
+    app: &MainWindow,
+    active_tab: ActiveTab,
+    protected: &std::collections::HashSet<PathBuf>,
+) {
     if protected.is_empty() {
         return;
     }
@@ -281,8 +300,7 @@ pub(crate) fn mark_protected_in_model(app: &MainWindow, active_tab: ActiveTab, p
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashSet;
-    use std::path::PathBuf;
+    use std::{collections::HashSet, path::PathBuf};
 
     use slint::{Model, ModelRc, SharedString, VecModel};
 
@@ -334,7 +352,10 @@ mod tests {
         // No row is removed - protection is a marker, not a deletion.
         assert_eq!(items.len(), 3);
         // The protected row is flagged and unchecked; the others stay checked.
-        let secret = items.iter().find(|i| i.val_str.iter().nth(1).unwrap() == "secret.jpg").unwrap();
+        let secret = items
+            .iter()
+            .find(|i| i.val_str.iter().nth(1).unwrap() == "secret.jpg")
+            .unwrap();
         assert!(secret.protected);
         assert!(!secret.checked);
         // Two still-checked survivors → counter reflects them.
@@ -344,7 +365,11 @@ mod tests {
     #[test]
     fn marking_preserves_group_structure_including_headers() {
         // A group that loses members to protection is NOT dropped - every row stays put.
-        let mut items = vec![row("", "", false, true), row("/g1", "a.jpg", true, false), row("/g1", "b.jpg", true, false)];
+        let mut items = vec![
+            row("", "", false, true),
+            row("/g1", "a.jpg", true, false),
+            row("/g1", "b.jpg", true, false),
+        ];
         let protected: HashSet<PathBuf> = [PathBuf::from(full("/g1", "a.jpg"))].into_iter().collect();
 
         let checked_count = mark(&mut items, 0, 1, &protected);

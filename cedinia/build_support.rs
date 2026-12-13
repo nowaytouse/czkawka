@@ -1,6 +1,4 @@
-use std::path::Path;
-use std::process::Output;
-use std::{fs, io};
+use std::{fs, io, path::Path, process::Output};
 
 pub fn remove_previous_classes(path: &Path) -> io::Result<()> {
     match fs::remove_dir_all(path) {
@@ -8,7 +6,10 @@ pub fn remove_previous_classes(path: &Path) -> io::Result<()> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
         Err(error) => Err(io::Error::new(
             error.kind(),
-            format!("failed to remove previous Java class directory {}: {error}", path.display()),
+            format!(
+                "failed to remove previous Java class directory {}: {error}",
+                path.display()
+            ),
         )),
     }
 }
@@ -18,23 +19,33 @@ pub fn tool_output_diagnostics(tool: &str, output: &Output) -> Result<Vec<String
     let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
     let warnings = [(&stdout, "stdout"), (&stderr, "stderr")]
         .into_iter()
-        .flat_map(|(stream, name)| stream.lines().filter(|line| !line.trim().is_empty()).map(move |line| format!("{tool} {name}: {line}")))
+        .flat_map(|(stream, name)| {
+            stream
+                .lines()
+                .filter(|line| !line.trim().is_empty())
+                .map(move |line| format!("{tool} {name}: {line}"))
+        })
         .collect();
 
     if output.status.success() {
         Ok(warnings)
     } else {
-        Err(format!("{tool} failed with status {}\nstdout:\n{stdout}\nstderr:\n{stderr}", output.status))
+        Err(format!(
+            "{tool} failed with status {}\nstdout:\n{stdout}\nstderr:\n{stderr}",
+            output.status
+        ))
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
-    use std::path::PathBuf;
     #[cfg(any(unix, windows))]
     use std::process::{ExitStatus, Output};
-    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::{
+        fs,
+        path::PathBuf,
+        sync::atomic::{AtomicUsize, Ordering},
+    };
 
     use super::{remove_previous_classes, tool_output_diagnostics};
 
@@ -42,7 +53,11 @@ mod tests {
 
     fn exclusive_temp_root() -> PathBuf {
         loop {
-            let root = std::env::temp_dir().join(format!("cedinia-build-support-{}-{}", std::process::id(), NEXT_TEMP.fetch_add(1, Ordering::Relaxed)));
+            let root = std::env::temp_dir().join(format!(
+                "cedinia-build-support-{}-{}",
+                std::process::id(),
+                NEXT_TEMP.fetch_add(1, Ordering::Relaxed)
+            ));
             match fs::create_dir(&root) {
                 Ok(()) => return root,
                 Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
@@ -93,7 +108,10 @@ mod tests {
     #[test]
     fn preserves_success_warnings_and_failure_output_from_both_streams() {
         let success = synthetic_output(0, "", "warning: retained\n\n");
-        assert_eq!(tool_output_diagnostics("javac", &success).unwrap(), ["javac stderr: warning: retained"]);
+        assert_eq!(
+            tool_output_diagnostics("javac", &success).unwrap(),
+            ["javac stderr: warning: retained"]
+        );
 
         let failure = synthetic_output(7, "compiler detail\n", "missing symbol\n");
         let error = tool_output_diagnostics("D8", &failure).unwrap_err();

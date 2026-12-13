@@ -1,21 +1,32 @@
 use std::thread;
 
-use czkawka_core::common::consts::DEFAULT_THREAD_SIZE;
-use czkawka_core::common::model::CheckingMethod;
-use czkawka_core::common::tool_data::CommonData;
-use czkawka_core::common::traits::{ResultEntry, Search};
-use czkawka_core::common::{format_time, split_path, split_path_compare};
-use czkawka_core::tools::duplicate;
-use czkawka_core::tools::duplicate::{DuplicateEntry, DuplicateFinder, DuplicateFinderParameters};
+use czkawka_core::{
+    common::{
+        consts::DEFAULT_THREAD_SIZE,
+        format_time,
+        model::CheckingMethod,
+        split_path, split_path_compare,
+        tool_data::CommonData,
+        traits::{ResultEntry, Search},
+    },
+    tools::{
+        duplicate,
+        duplicate::{DuplicateEntry, DuplicateFinder, DuplicateFinderParameters},
+    },
+};
 use humansize::{BINARY, format_size};
 use rayon::prelude::*;
 use slint::{ComponentHandle, SharedString, Weak};
 
-use crate::common::{MAX_INT_DATA_DUPLICATE_FILES, MAX_STR_DATA_DUPLICATE_FILES, split_u64_into_i32s};
-use crate::connect_scan::{
-    MessagesData, PlainRow, RowContent, ScanData, get_dt_timestamp_string, get_text_messages, grouped_rows, reset_selection_at_end, rows_into_model, set_common_settings,
+use crate::{
+    ActiveTab, GuiState, MainWindow,
+    common::{MAX_INT_DATA_DUPLICATE_FILES, MAX_STR_DATA_DUPLICATE_FILES, split_u64_into_i32s},
+    connect_scan::{
+        MessagesData, PlainRow, RowContent, ScanData, get_dt_timestamp_string, get_text_messages, grouped_rows,
+        reset_selection_at_end, rows_into_model, set_common_settings,
+    },
+    flk,
 };
-use crate::{ActiveTab, GuiState, MainWindow, flk};
 
 fn scan_mode(active_tab: ActiveTab, check_method: CheckingMethod, case_sensitive: bool) -> (CheckingMethod, bool) {
     if active_tab == ActiveTab::ExactFilenames {
@@ -64,25 +75,48 @@ pub(crate) fn scan_duplicates(a: Weak<MainWindow>, sd: ScanData, active_tab: Act
                     }
                     CheckingMethod::Name | CheckingMethod::Size | CheckingMethod::SizeName => {
                         let values: Vec<_> = match tool.get_params().check_method {
-                            CheckingMethod::Name => tool.get_files_with_identical_name_referenced().values().cloned().collect(),
-                            CheckingMethod::Size => tool.get_files_with_identical_size_referenced().values().cloned().collect(),
-                            CheckingMethod::SizeName => tool.get_files_with_identical_size_names_referenced().values().cloned().collect(),
+                            CheckingMethod::Name => tool
+                                .get_files_with_identical_name_referenced()
+                                .values()
+                                .cloned()
+                                .collect(),
+                            CheckingMethod::Size => tool
+                                .get_files_with_identical_size_referenced()
+                                .values()
+                                .cloned()
+                                .collect(),
+                            CheckingMethod::SizeName => tool
+                                .get_files_with_identical_size_names_referenced()
+                                .values()
+                                .cloned()
+                                .collect(),
                             _ => unreachable!("Invalid check method."),
                         };
-                        vector = values.into_iter().map(|(original, other)| (Some(original), other)).collect::<Vec<_>>();
+                        vector = values
+                            .into_iter()
+                            .map(|(original, other)| (Some(original), other))
+                            .collect::<Vec<_>>();
                     }
                     _ => unreachable!("Invalid check method."),
                 }
             } else {
                 match tool.get_params().check_method {
                     CheckingMethod::Hash => {
-                        vector = tool.get_files_sorted_by_hash().values().flatten().cloned().map(|items| (None, items)).collect::<Vec<_>>();
+                        vector = tool
+                            .get_files_sorted_by_hash()
+                            .values()
+                            .flatten()
+                            .cloned()
+                            .map(|items| (None, items))
+                            .collect::<Vec<_>>();
                     }
                     CheckingMethod::Name | CheckingMethod::Size | CheckingMethod::SizeName => {
                         let values: Vec<_> = match tool.get_params().check_method {
                             CheckingMethod::Name => tool.get_files_sorted_by_names().values().cloned().collect(),
                             CheckingMethod::Size => tool.get_files_sorted_by_size().values().cloned().collect(),
-                            CheckingMethod::SizeName => tool.get_files_sorted_by_size_name().values().cloned().collect(),
+                            CheckingMethod::SizeName => {
+                                tool.get_files_sorted_by_size_name().values().cloned().collect()
+                            }
                             _ => unreachable!("Invalid check method."),
                         };
                         vector = values.into_iter().map(|items| (None, items)).collect::<Vec<_>>();
@@ -98,10 +132,26 @@ pub(crate) fn scan_duplicates(a: Weak<MainWindow>, sd: ScanData, active_tab: Act
             let info = tool.get_information();
             let stopped_search = tool.get_stopped_search();
             let (duplicates_number, groups_number, lost_space) = match tool.get_check_method() {
-                CheckingMethod::Hash => (info.number_of_duplicated_files_by_hash, info.number_of_groups_by_hash, info.lost_space_by_hash),
-                CheckingMethod::Name => (info.number_of_duplicated_files_by_name, info.number_of_groups_by_name, 0),
-                CheckingMethod::Size => (info.number_of_duplicated_files_by_size, info.number_of_groups_by_size, info.lost_space_by_size),
-                CheckingMethod::SizeName => (info.number_of_duplicated_files_by_size_name, info.number_of_groups_by_size_name, info.lost_space_by_size),
+                CheckingMethod::Hash => (
+                    info.number_of_duplicated_files_by_hash,
+                    info.number_of_groups_by_hash,
+                    info.lost_space_by_hash,
+                ),
+                CheckingMethod::Name => (
+                    info.number_of_duplicated_files_by_name,
+                    info.number_of_groups_by_name,
+                    0,
+                ),
+                CheckingMethod::Size => (
+                    info.number_of_duplicated_files_by_size,
+                    info.number_of_groups_by_size,
+                    info.lost_space_by_size,
+                ),
+                CheckingMethod::SizeName => (
+                    info.number_of_duplicated_files_by_size_name,
+                    info.number_of_groups_by_size_name,
+                    info.lost_space_by_size,
+                ),
                 _ => unreachable!("invalid check method {:?}", tool.get_check_method()),
             };
             let mut models = sd.shared_models.lock().expect("Mutex poisoned");
@@ -155,7 +205,12 @@ fn write_duplicate_results(
             sd.audio_player.play_scan_completed();
         }
         let result_message = if active_tab == ActiveTab::ExactFilenames {
-            flk!("rust_found_exact_filename_matches", items_found = items_found, groups = groups, time = scanning_time_str)
+            flk!(
+                "rust_found_exact_filename_matches",
+                items_found = items_found,
+                groups = groups,
+                time = scanning_time_str
+            )
         } else if lost_space > 0 {
             flk!(
                 "rust_found_duplicate_files",
@@ -196,7 +251,8 @@ fn prepare_data_model_duplicates(fe: DuplicateEntry) -> RowContent {
     let data_model_str = data_model_str_arr.to_vec();
     let modification_split = split_u64_into_i32s(fe.get_modified_date());
     let size_split = split_u64_into_i32s(fe.size);
-    let data_model_int_arr: [i32; MAX_INT_DATA_DUPLICATE_FILES] = [modification_split.0, modification_split.1, size_split.0, size_split.1];
+    let data_model_int_arr: [i32; MAX_INT_DATA_DUPLICATE_FILES] =
+        [modification_split.0, modification_split.1, size_split.0, size_split.1];
     let data_model_int = data_model_int_arr.to_vec();
     (data_model_str, data_model_int)
 }
@@ -207,7 +263,13 @@ mod tests {
 
     #[test]
     fn exact_filename_tab_ignores_duplicate_scan_method() {
-        assert_eq!(scan_mode(ActiveTab::ExactFilenames, CheckingMethod::Hash, false), (CheckingMethod::Name, true));
-        assert_eq!(scan_mode(ActiveTab::DuplicateFiles, CheckingMethod::Hash, false), (CheckingMethod::Hash, false));
+        assert_eq!(
+            scan_mode(ActiveTab::ExactFilenames, CheckingMethod::Hash, false),
+            (CheckingMethod::Name, true)
+        );
+        assert_eq!(
+            scan_mode(ActiveTab::DuplicateFiles, CheckingMethod::Hash, false),
+            (CheckingMethod::Hash, false)
+        );
     }
 }

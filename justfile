@@ -1,3 +1,5 @@
+
+BIN_NAME := "czkawka_cli"
 set windows-shell := ["powershell.exe", "-NoLogo", "-Command"]
 set export := true
 
@@ -8,6 +10,9 @@ set export := true
 adb := "adb"
 apk_package := "io.github.qarmin.cedinia"
 apk_activity := "android.app.NativeActivity"
+
+default:
+    @just --list
 
 [group('test')]
 build_all: && fix
@@ -584,7 +589,7 @@ android_symbolize dump:
 # Build a signed release AAB suitable for Google Play Store upload.
 # Requires compatible stable Gradle 9.6.0+ and JDK 17+ in PATH.
 # The libcedinia.so is compiled by cargo-apk and the DEX is already embedded
-# in the .so via include_bytes! – no separate Java compilation is needed.
+# in the .so via include_bytes! - no separate Java compilation is needed.
 [group('android')]
 android_build_aab:
     #!/usr/bin/env bash
@@ -819,3 +824,20 @@ diffs VERSION:
 		mkdir -p "DIFFS/$(dirname "$file")"; \
 		git diff {{VERSION}} HEAD -- "$file" > "DIFFS/$file"; \
 	done
+
+
+# clippy autofix without formatting, for the edit loop
+[group('fix')]
+fix-noformat:
+    cargo clippy --fix --allow-dirty --allow-staged --all-features --all-targets
+
+# checks only: formatting and clippy as errors
+[group('fix')]
+lint:
+    cargo fmt --all --check
+    cargo clippy --workspace --all-features --all-targets -- -D warnings
+
+# non-Rust dependency sync (npm/python/...), mostly empty for a pure-Rust project
+[group('setup')]
+sync:
+    # cd frontend && npm ci && npm run build

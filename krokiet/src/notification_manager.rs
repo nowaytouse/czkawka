@@ -1,5 +1,4 @@
-use std::sync::Mutex;
-use std::thread::JoinHandle;
+use std::{sync::Mutex, thread::JoinHandle};
 
 use log::error;
 
@@ -30,8 +29,12 @@ pub fn send_scan_completed_notification(tool: &str, body: &str) {
 }
 
 fn spawn_notification(send: impl FnOnce() + Send + 'static) -> std::io::Result<()> {
-    let handle = std::thread::Builder::new().name("krokiet-notification".into()).spawn(send)?;
-    let mut pending = PENDING_NOTIFICATIONS.lock().expect("notification thread list mutex poisoned");
+    let handle = std::thread::Builder::new()
+        .name("krokiet-notification".into())
+        .spawn(send)?;
+    let mut pending = PENDING_NOTIFICATIONS
+        .lock()
+        .expect("notification thread list mutex poisoned");
     pending.retain(|handle| !handle.is_finished());
     pending.push(handle);
     Ok(())
@@ -39,7 +42,11 @@ fn spawn_notification(send: impl FnOnce() + Send + 'static) -> std::io::Result<(
 
 /// Lets notifications sent just before exit (e.g. `--scan --exit`) reach the system instead of dying with the process.
 pub fn wait_for_pending_notifications() {
-    let pending = std::mem::take(&mut *PENDING_NOTIFICATIONS.lock().expect("notification thread list mutex poisoned"));
+    let pending = std::mem::take(
+        &mut *PENDING_NOTIFICATIONS
+            .lock()
+            .expect("notification thread list mutex poisoned"),
+    );
     for handle in pending {
         if handle.join().is_err() {
             error!("Desktop notification thread panicked");
@@ -73,7 +80,12 @@ fn send_notification_blocking(tool: &str, body: &str) {
 #[cfg(target_os = "linux")]
 // TODO - linux on error - https://github.com/hoodie/notify-rust/issues/218
 fn try_notify_send(summary: &str, body: &str) -> bool {
-    match std::process::Command::new("notify-send").arg("--app-name=krokiet").arg(summary).arg(body).status() {
+    match std::process::Command::new("notify-send")
+        .arg("--app-name=krokiet")
+        .arg(summary)
+        .arg(body)
+        .status()
+    {
         Ok(s) if s.success() => {
             log::info!("Desktop notification sent via notify-send");
             true
@@ -91,9 +103,7 @@ fn try_notify_send(summary: &str, body: &str) -> bool {
 
 #[cfg(all(test, target_os = "macos"))]
 mod tests {
-    use std::sync::mpsc;
-    use std::thread;
-    use std::time::Duration;
+    use std::{sync::mpsc, thread, time::Duration};
 
     use super::spawn_notification;
 

@@ -1,13 +1,17 @@
-use std::fs::File;
-use std::io;
-use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
+use std::{
+    fs::File,
+    io,
+    sync::{Arc, atomic::AtomicBool},
+};
 
-use symphonia::core::codecs::CodecParameters;
-use symphonia::core::codecs::audio::{AudioDecoderOptions, CODEC_ID_NULL_AUDIO};
-use symphonia::core::errors::Error;
-use symphonia::core::errors::Error::IoError;
-use symphonia::core::io::MediaSourceStream;
+use symphonia::core::{
+    codecs::{
+        CodecParameters,
+        audio::{AudioDecoderOptions, CODEC_ID_NULL_AUDIO},
+    },
+    errors::{Error, Error::IoError},
+    io::MediaSourceStream,
+};
 
 use crate::common::progress_stop_handler::check_if_stop_received;
 
@@ -26,8 +30,12 @@ impl AudioCheckError {
 pub fn parse_audio_file(file_handler: File, stop_flag: &Arc<AtomicBool>) -> Result<Option<()>, AudioCheckError> {
     let mss = MediaSourceStream::new(Box::new(file_handler), Default::default());
 
-    let Ok(mut format) = symphonia::default::get_probe().probe(&Default::default(), mss, Default::default(), Default::default()) else {
-        return Err(AudioCheckError::Other("probe info not available/file not recognized".to_string()));
+    let Ok(mut format) =
+        symphonia::default::get_probe().probe(&Default::default(), mss, Default::default(), Default::default())
+    else {
+        return Err(AudioCheckError::Other(
+            "probe info not available/file not recognized".to_string(),
+        ));
     };
 
     let Some(track) = format
@@ -43,7 +51,9 @@ pub fn parse_audio_file(file_handler: File, stop_flag: &Arc<AtomicBool>) -> Resu
         _ => unreachable!(),
     };
 
-    let Ok(mut decoder) = symphonia::default::get_codecs().make_audio_decoder(&audio_params, &AudioDecoderOptions::default()) else {
+    let Ok(mut decoder) =
+        symphonia::default::get_codecs().make_audio_decoder(&audio_params, &AudioDecoderOptions::default())
+    else {
         return Err(AudioCheckError::UnsupportedCodec);
     };
 

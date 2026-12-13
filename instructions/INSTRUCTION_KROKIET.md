@@ -15,7 +15,7 @@
 
 ## Glossary
 
-For shared terminology (Reference paths, Included/Excluded paths, Excluded items, Cache) see [Terminology in the main guide](Instruction.md#terminology-shared-across-all-frontends).
+For shared terminology (Reference paths, Included/Excluded paths, Excluded items, Cache) see [Terminology in the main guide](INSTRUCTION.md#terminology-shared-across-all-frontends).
 
 Krokiet-specific or tool-focused terms:
 
@@ -215,7 +215,7 @@ Finds images that look alike but are not byte-for-byte identical (different reso
 | Ignore images with same resolution | off | Skip groups where all images have identical pixel dimensions. |
 | Max difference | 10 | Max hash distance, range 0-40 for every hash size (hash size 8 has only 64 bits, so 40 matches almost everything). Raise for more matches, lower for stricter. |
 
-Hash size, hash type, resize algorithm and geometric invariance are part of the cache key; changing them re-hashes the images. EXIF orientation is applied before hashing. Supported extensions: jpg/jpeg, png, tiff/tif, tga, ff, jif/jfi, bmp, webp, exr, qoi, jxl and RAW formats (built-in `rawler` decoder); HEIF/HEIC needs the `heif` feature and AVIF the `libavif` feature; the optional `libraw` feature only replaces the RAW decoder. GIF and ICO are not scanned.
+Hash size, hash type, resize algorithm and geometric invariance are part of the cache key; changing them re-hashes the images. EXIF orientation is applied before hashing. Supported extensions: jpg/jpeg, png, tiff/tif, tga, ff, jif/jfi, bmp, webp, exr, qoi, jxl, avif, HEIF/HEIC and RAW formats - all decoded by the pure-Rust `imagia` library. GIF and ICO are not scanned.
 
 **In global Settings (under "Similar Images tool" section):**
 - Image preview - show preview of the highlighted image
@@ -420,7 +420,7 @@ This populates the thumbnail cache so Krokiet can display previews without re-co
 
 ## Config and Cache Files
 
-For default paths, cache file descriptions, env var overrides, and portable-drive setup see [Config/Cache files in the main guide](Instruction.md#configcache-files).
+For default paths, cache file descriptions, env var overrides, and portable-drive setup see [Config/Cache files in the main guide](INSTRUCTION.md#configcache-files).
 
 ### Krokiet config files
 
@@ -441,6 +441,6 @@ Cache is shared with CLI (`~/.cache/czkawka/` on Linux).
 
 ## Tips and Tricks
 
-For cross-frontend tips (cache management, prehash, partial scans, native CPU build) see [Tips, Tricks and Known Bugs in the main guide](Instruction.md#tips-tricks-and-known-bugs).
+For cross-frontend tips (cache management, prehash, partial scans, native CPU build) see [Tips, Tricks and Known Bugs in the main guide](INSTRUCTION.md#tips-tricks-and-known-bugs).
 
 - **Selection visibility** - if not all columns are visible (e.g. modification date, size), use the horizontal scrollbar below the results list or narrow other columns by dragging their dividers.

@@ -1,7 +1,9 @@
-use std::collections::BTreeMap;
-use std::fs::File;
-use std::io::{self, Read};
-use std::path::{Path, PathBuf};
+use std::{
+    collections::BTreeMap,
+    fs::File,
+    io::{self, Read},
+    path::{Path, PathBuf},
+};
 
 use czkawka_core::tools::duplicate::blake3_digest;
 
@@ -15,7 +17,10 @@ impl Plan {
             sources_by_size.entry(self.a_entries[&path].len).or_default().push(path);
         }
         for path in std::mem::take(&mut self.missing) {
-            destinations_by_size.entry(self.b_entries[&path].len).or_default().push(path);
+            destinations_by_size
+                .entry(self.b_entries[&path].len)
+                .or_default()
+                .push(path);
         }
         for (size, sources) in sources_by_size {
             let Some(destinations) = destinations_by_size.remove(&size) else {
@@ -23,7 +28,8 @@ impl Plan {
                 continue;
             };
             let source_groups = fingerprint_group(&self.a, sources, &self.a_entries, &mut self.source_hashes)?;
-            let mut destination_groups = fingerprint_group(&self.b, destinations, &self.b_entries, &mut self.template_hashes)?;
+            let mut destination_groups =
+                fingerprint_group(&self.b, destinations, &self.b_entries, &mut self.template_hashes)?;
             for (hash, mut sources) in source_groups {
                 let Some(mut destinations) = destination_groups.remove(&hash) else {
                     self.archive_files.extend(sources);
@@ -62,7 +68,8 @@ impl Plan {
                 })
             };
             if self.archive_files.iter().any(is_media) && self.missing.iter().any(is_media) {
-                let (held, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.archive_files).into_iter().partition(is_media);
+                let (held, rest): (Vec<_>, Vec<_>) =
+                    std::mem::take(&mut self.archive_files).into_iter().partition(is_media);
                 held_sources.extend(held.iter().cloned());
                 self.ambiguous.extend(held);
                 self.archive_files = rest;
@@ -77,7 +84,8 @@ impl Plan {
 
     pub(super) fn match_hash_group(&mut self, sources: Vec<PathBuf>, destinations: Vec<PathBuf>) -> io::Result<()> {
         let source_groups = fingerprint_group(&self.a, sources, &self.a_entries, &mut self.source_hashes)?;
-        let mut destination_groups = fingerprint_group(&self.b, destinations, &self.b_entries, &mut self.template_hashes)?;
+        let mut destination_groups =
+            fingerprint_group(&self.b, destinations, &self.b_entries, &mut self.template_hashes)?;
 
         for (hash, mut sources) in source_groups {
             let mut destinations = destination_groups.remove(&hash).unwrap_or_default();
@@ -105,7 +113,9 @@ fn fingerprint_group(
     let mut groups: BTreeMap<String, Vec<PathBuf>> = BTreeMap::new();
     for relative in candidates {
         let path = root.join(&relative);
-        let stamp = stamps.get(&relative).ok_or_else(|| invalid(&path, "Hash candidate is absent from the scan"))?;
+        let stamp = stamps
+            .get(&relative)
+            .ok_or_else(|| invalid(&path, "Hash candidate is absent from the scan"))?;
         let digest = fingerprint(&path, stamp, MirrorMode::Content)?;
         hashes.insert(relative.clone(), digest.clone());
         groups.entry(digest).or_default().push(relative);
@@ -113,7 +123,7 @@ fn fingerprint_group(
     Ok(groups)
 }
 
-pub(in crate::folder_mirror) fn fingerprint(path: &Path, expected: &EntryStamp, mode: MirrorMode) -> io::Result<String> {
+pub(crate) fn fingerprint(path: &Path, expected: &EntryStamp, mode: MirrorMode) -> io::Result<String> {
     let file = at(path, open_for_hash(path))?;
     if &content_stamp(path, &file, mode)? != expected {
         return Err(invalid(path, "File changed before hashing"));
@@ -127,13 +137,18 @@ pub(in crate::folder_mirror) fn fingerprint(path: &Path, expected: &EntryStamp, 
     Ok(digest)
 }
 
-pub(in crate::folder_mirror) fn content_stamp(path: &Path, file: &File, mode: MirrorMode) -> io::Result<EntryStamp> {
+pub(crate) fn content_stamp(path: &Path, file: &File, mode: MirrorMode) -> io::Result<EntryStamp> {
     #[cfg(target_os = "macos")]
     if mode == MirrorMode::Replica {
         use rustix::io::Errno;
         match rustix::fs::fgetxattr(file, "com.apple.ResourceFork", &mut [0_u8; 1]) {
             Ok(0) | Err(Errno::NOATTR) => {}
-            Ok(_) | Err(Errno::RANGE) => return Err(invalid(path, "Nonempty macOS resource forks are unsupported in replica mode")),
+            Ok(_) | Err(Errno::RANGE) => {
+                return Err(invalid(
+                    path,
+                    "Nonempty macOS resource forks are unsupported in replica mode",
+                ));
+            }
             Err(error) => return at(path, Err(io::Error::from(error))),
         }
     }
@@ -142,7 +157,7 @@ pub(in crate::folder_mirror) fn content_stamp(path: &Path, file: &File, mode: Mi
     handle_stamp(path, file)
 }
 
-pub(in crate::folder_mirror) fn handle_stamp(path: &Path, file: &File) -> io::Result<EntryStamp> {
+pub(crate) fn handle_stamp(path: &Path, file: &File) -> io::Result<EntryStamp> {
     #[cfg(windows)]
     let (metadata, device, inode, links) = super::windows_handle_metadata(path, file)?;
     #[cfg(not(windows))]
@@ -170,10 +185,16 @@ pub(in crate::folder_mirror) fn open_for_hash(path: &Path) -> io::Result<File> {
 
     use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT;
 
-    File::options().read(true).custom_flags(FILE_FLAG_OPEN_REPARSE_POINT).open(path)
+    File::options()
+        .read(true)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(path)
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 pub(in crate::folder_mirror) fn open_for_hash(_path: &Path) -> io::Result<File> {
-    Err(io::Error::new(io::ErrorKind::Unsupported, "Secure mirror hashing is unavailable"))
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        "Secure mirror hashing is unavailable",
+    ))
 }

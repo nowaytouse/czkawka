@@ -2,10 +2,9 @@ import argparse
 import pathlib
 import re
 import sys
-from typing import Any, Dict, List, Tuple
+from typing import Any
 
-from ftl_utils import parse_ftl_file, find_ftl_file_in_folder, LANGUAGE_NAMES
-
+from ftl_utils import LANGUAGE_NAMES, find_ftl_file_in_folder, parse_ftl_file
 
 # DEFAULT_MODEL = "qwen2.5:7b"
 # DEFAULT_MODEL = "qwen2.5:32b"
@@ -99,7 +98,7 @@ IGNORED_KEYS = [
 ]
 
 
-def serialize_ftl_entries(entries: Dict[str, str]) -> str:
+def serialize_ftl_entries(entries: dict[str, str]) -> str:
     lines = []
     for key, value in entries.items():
         if "\n" in value:
@@ -115,7 +114,7 @@ def serialize_ftl_entries(entries: Dict[str, str]) -> str:
     return "\n".join(lines)
 
 
-def read_ftl_with_structure(file_path: pathlib.Path) -> Tuple[str, Dict[str, str]]:
+def read_ftl_with_structure(file_path: pathlib.Path) -> tuple[str, dict[str, str]]:
     if not file_path.exists():
         return "", {}
 
@@ -171,8 +170,8 @@ Text to translate:
 
 
 def analyze_language_file(
-    base_entries: Dict[str, str], lang_file: pathlib.Path, target_lang: str
-) -> Tuple[Dict[str, str], int, int]:
+    base_entries: dict[str, str], lang_file: pathlib.Path, target_lang: str
+) -> tuple[dict[str, str], int, int]:
     lang_content, lang_entries = read_ftl_with_structure(lang_file)
 
     missing_keys = {}
@@ -186,9 +185,7 @@ def analyze_language_file(
 
         needs_translation = False
 
-        if key not in lang_entries:
-            needs_translation = True
-        elif lang_entries[key] == base_value:
+        if key not in lang_entries or lang_entries[key] == base_value:
             needs_translation = True
 
         if needs_translation:
@@ -197,7 +194,7 @@ def analyze_language_file(
     return missing_keys, len(missing_keys), ignored_count
 
 
-def update_language_file_content(lang_file: pathlib.Path, translations: Dict[str, str]) -> None:
+def update_language_file_content(lang_file: pathlib.Path, translations: dict[str, str]) -> None:
     if not translations:
         return
 
@@ -244,7 +241,7 @@ def update_language_file_content(lang_file: pathlib.Path, translations: Dict[str
         result_lines.append(line)
         i += 1
 
-    new_keys = [k for k in translations.keys() if k not in processed_keys]
+    new_keys = [k for k in translations if k not in processed_keys]
     if new_keys:
         if result_lines and result_lines[-1].strip():
             result_lines.append("")
@@ -267,7 +264,7 @@ def process_i18n_folder(
     i18n_path: pathlib.Path,
     model: str = DEFAULT_MODEL,
     dry_run: bool = False,
-    target_languages: List[str] | None = None,
+    target_languages: list[str] | None = None,
 ) -> None:
     print(f"Processing i18n folder: {i18n_path}")
 
@@ -296,7 +293,7 @@ def process_i18n_folder(
     print("ANALYSIS PHASE - Reading all files")
     print("=" * 70)
 
-    analysis_results: Dict[str, Dict[str, Any]] = {}
+    analysis_results: dict[str, dict[str, Any]] = {}
 
     for lang_folder in lang_folders:
         lang_code = lang_folder.name

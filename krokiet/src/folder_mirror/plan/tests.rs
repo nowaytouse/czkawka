@@ -62,12 +62,23 @@ fn exact_paths_precede_unique_filename_matches_and_content_is_ignored() {
             destination: "new/photo.JPG".into()
         }]
     );
-    assert_eq!(plan.archive_files, [PathBuf::from("old/extra"), PathBuf::from("upper/Case.txt")]);
+    assert_eq!(
+        plan.archive_files,
+        [PathBuf::from("old/extra"), PathBuf::from("upper/Case.txt")]
+    );
     assert_eq!(plan.missing, [PathBuf::from("lower/case.txt")]);
-    assert_eq!(plan.archive_dirs, [PathBuf::from("old/empty"), PathBuf::from("old"), PathBuf::from("upper")]);
+    assert_eq!(
+        plan.archive_dirs,
+        [PathBuf::from("old/empty"), PathBuf::from("old"), PathBuf::from("upper")]
+    );
     assert_eq!(
         plan.create_dirs,
-        [PathBuf::from("empty"), PathBuf::from("lower"), PathBuf::from("new"), PathBuf::from("empty/nested")]
+        [
+            PathBuf::from("empty"),
+            PathBuf::from("lower"),
+            PathBuf::from("new"),
+            PathBuf::from("empty/nested")
+        ]
     );
     assert!(plan.ambiguous.is_empty());
     assert!(plan.blocked.is_empty());
@@ -78,15 +89,33 @@ fn exact_paths_precede_unique_filename_matches_and_content_is_ignored() {
 #[test]
 fn ambiguous_sources_and_their_original_directories_are_kept() {
     let dirs = Folders::new();
-    for path in ["a/first/inner/same", "a/second/same", "a/current/other", "b/one/same", "b/one/other", "b/two/other"] {
+    for path in [
+        "a/first/inner/same",
+        "a/second/same",
+        "a/current/other",
+        "b/one/same",
+        "b/one/other",
+        "b/two/other",
+    ] {
         dirs.file(path, b"fixture");
     }
     let plan = dirs.plan().unwrap();
     assert_eq!(
         plan.ambiguous,
-        [PathBuf::from("current/other"), PathBuf::from("first/inner/same"), PathBuf::from("second/same")]
+        [
+            PathBuf::from("current/other"),
+            PathBuf::from("first/inner/same"),
+            PathBuf::from("second/same")
+        ]
     );
-    assert_eq!(plan.blocked, [PathBuf::from("one/other"), PathBuf::from("one/same"), PathBuf::from("two/other")]);
+    assert_eq!(
+        plan.blocked,
+        [
+            PathBuf::from("one/other"),
+            PathBuf::from("one/same"),
+            PathBuf::from("two/other")
+        ]
+    );
     assert!(plan.move_files.is_empty());
     assert!(plan.archive_files.is_empty());
     assert!(plan.archive_dirs.is_empty());
@@ -118,7 +147,13 @@ fn renamed_content_matches_only_when_unique_on_both_sides() {
             }
         ]
     );
-    assert_eq!(plan.ambiguous, [PathBuf::from("old/duplicate-one.txt"), PathBuf::from("old/duplicate-two.txt")]);
+    assert_eq!(
+        plan.ambiguous,
+        [
+            PathBuf::from("old/duplicate-one.txt"),
+            PathBuf::from("old/duplicate-two.txt")
+        ]
+    );
     assert_eq!(plan.blocked, [PathBuf::from("new/duplicate.txt")]);
     assert!(plan.archive_files.is_empty());
 }
@@ -131,8 +166,14 @@ fn unmatched_media_with_possible_counterparts_is_held() {
     dirs.file("a/old/video.mp4", b"source video");
     dirs.file("b/new/renamed.mkv", b"template video");
     let plan = build_plan(&dirs.0.join("a"), &dirs.0.join("b"), &dirs.0.join("c"), true).unwrap();
-    assert_eq!(plan.ambiguous, [PathBuf::from("old/photo.jpg"), PathBuf::from("old/video.mp4")]);
-    assert_eq!(plan.blocked, [PathBuf::from("new/renamed.mkv"), PathBuf::from("new/renamed.png")]);
+    assert_eq!(
+        plan.ambiguous,
+        [PathBuf::from("old/photo.jpg"), PathBuf::from("old/video.mp4")]
+    );
+    assert_eq!(
+        plan.blocked,
+        [PathBuf::from("new/renamed.mkv"), PathBuf::from("new/renamed.png")]
+    );
     assert!(plan.archive_files.is_empty());
 }
 
@@ -186,7 +227,9 @@ fn visual_video_suggestion_from_synthetic_ffmpeg_fixture() {
     assert!(
         plan.suggestions
             .iter()
-            .any(|item| item.source == Path::new("source.mp4") && item.destination == Path::new("template.mkv") && item.kind == MediaKind::Video)
+            .any(|item| item.source == Path::new("source.mp4")
+                && item.destination == Path::new("template.mkv")
+                && item.kind == MediaKind::Video)
     );
     assert!(plan.move_files.is_empty());
     assert!(plan.archive_files.is_empty());
@@ -195,7 +238,13 @@ fn visual_video_suggestion_from_synthetic_ffmpeg_fixture() {
 #[test]
 fn visually_similar_renamed_images_are_suggestions_only() {
     let dirs = Folders::new();
-    let image = image::RgbImage::from_fn(64, 64, |x, y| image::Rgb([((x * y) % 256) as u8, ((x * 7 + y * 3) % 256) as u8, ((x ^ y) * 4) as u8]));
+    let image = image::RgbImage::from_fn(64, 64, |x, y| {
+        image::Rgb([
+            ((x * y) % 256) as u8,
+            ((x * 7 + y * 3) % 256) as u8,
+            ((x ^ y) * 4) as u8,
+        ])
+    });
     image.save(dirs.0.join("a/old.png")).unwrap();
     image.save(dirs.0.join("b/new.jpg")).unwrap();
     let plan = build_plan(&dirs.0.join("a"), &dirs.0.join("b"), &dirs.0.join("c"), true).unwrap();
@@ -241,7 +290,12 @@ fn plan_detects_inventory_changes_and_refuses_overlaps_and_shape_conflicts() {
             .contains("overlap")
     );
     fs::create_dir(dirs.0.join("b/original.txt")).unwrap();
-    assert!(dirs.plan().unwrap_err().to_string().contains("File and directory conflict"));
+    assert!(
+        dirs.plan()
+            .unwrap_err()
+            .to_string()
+            .contains("File and directory conflict")
+    );
 }
 
 #[test]
@@ -255,8 +309,7 @@ fn case_collision_check_includes_virtual_parent_directories() {
 #[cfg(unix)]
 #[test]
 fn inventory_refuses_symlinks_and_non_utf8_names() {
-    use std::os::unix::ffi::OsStringExt;
-    use std::os::unix::fs::symlink;
+    use std::os::unix::{ffi::OsStringExt, fs::symlink};
 
     let dirs = Folders::new();
     let link = dirs.0.join("a/link");
@@ -270,7 +323,9 @@ fn inventory_refuses_symlinks_and_non_utf8_names() {
     match fs::write(&path, b"fixture") {
         Ok(()) => assert!(dirs.plan().unwrap_err().to_string().contains("Non-UTF-8")),
         #[cfg(target_os = "macos")]
-        Err(error) if error.raw_os_error() == Some(92) => assert!(canonical_root(&path).unwrap_err().to_string().contains("UTF-8")),
+        Err(error) if error.raw_os_error() == Some(92) => {
+            assert!(canonical_root(&path).unwrap_err().to_string().contains("UTF-8"));
+        }
         Err(error) => panic!("Cannot write non-UTF-8 fixture: {error}"),
     }
 }

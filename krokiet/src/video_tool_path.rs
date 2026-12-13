@@ -1,8 +1,12 @@
-use std::os::unix::fs::{PermissionsExt, symlink};
-use std::os::unix::process::CommandExt;
-use std::path::{Path, PathBuf};
-use std::process::{self, Command};
-use std::{env, fs, io};
+use std::{
+    env, fs, io,
+    os::unix::{
+        fs::{PermissionsExt, symlink},
+        process::CommandExt,
+    },
+    path::{Path, PathBuf},
+    process::{self, Command},
+};
 
 use czkawka_core::common::ffmpeg_utils::VideoTool;
 
@@ -16,7 +20,10 @@ pub(crate) fn relaunch_if_needed() -> io::Result<()> {
     let (Ok(ffmpeg), Ok(ffprobe)) = (VideoTool::Ffmpeg.resolve(), VideoTool::Ffprobe.resolve()) else {
         return Ok(());
     };
-    let tools = [(VideoTool::Ffmpeg, ffmpeg.as_path()), (VideoTool::Ffprobe, ffprobe.as_path())];
+    let tools = [
+        (VideoTool::Ffmpeg, ffmpeg.as_path()),
+        (VideoTool::Ffprobe, ffprobe.as_path()),
+    ];
     let inherited: Vec<_> = env::var_os("PATH").iter().flat_map(env::split_paths).collect();
     if finds_selected_tools(&inherited, &tools) {
         return Ok(());
@@ -26,9 +33,11 @@ pub(crate) fn relaunch_if_needed() -> io::Result<()> {
     let mut command = Command::new(env::current_exe()?);
     command.args(env::args_os().skip(1)).env(READY_ENV, "1");
     if cfg!(target_os = "macos")
-        && tools
-            .iter()
-            .all(|(_, tool)| MACOS_TOOL_DIRECTORIES.iter().any(|directory| tool.parent() == Some(Path::new(directory))))
+        && tools.iter().all(|(_, tool)| {
+            MACOS_TOOL_DIRECTORIES
+                .iter()
+                .any(|directory| tool.parent() == Some(Path::new(directory)))
+        })
         && let Some(path) = path_with_tools(&inherited, &tools).and_then(|path| env::join_paths(path).ok())
     {
         return Err(command.env("PATH", path).exec());
@@ -66,7 +75,11 @@ fn finds_selected_tools(path: &[PathBuf], tools: &[(VideoTool, &Path); 2]) -> bo
         let first_on_path = path
             .iter()
             .map(|directory| directory.join(tool.filename()))
-            .find(|candidate| candidate.metadata().is_ok_and(|metadata| metadata.is_file() && metadata.permissions().mode() & 0o111 != 0));
+            .find(|candidate| {
+                candidate
+                    .metadata()
+                    .is_ok_and(|metadata| metadata.is_file() && metadata.permissions().mode() & 0o111 != 0)
+            });
         let actual = first_on_path.and_then(|candidate| fs::canonicalize(candidate).ok());
         fs::canonicalize(selected).is_ok_and(|expected| Some(expected) == actual)
     })
@@ -88,9 +101,15 @@ mod tests {
             fs::write(&path, "").unwrap();
             fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
         }
-        let tools = [(VideoTool::Ffmpeg, ffmpeg.as_path()), (VideoTool::Ffprobe, ffprobe.as_path())];
+        let tools = [
+            (VideoTool::Ffmpeg, ffmpeg.as_path()),
+            (VideoTool::Ffprobe, ffprobe.as_path()),
+        ];
         assert!(!finds_selected_tools(&inherited, &tools));
         assert!(path_with_tools(&inherited, &tools).is_none());
-        assert_eq!(path_with_tools(&[], &tools).unwrap(), [selected_dir.path().to_path_buf()]);
+        assert_eq!(
+            path_with_tools(&[], &tools).unwrap(),
+            [selected_dir.path().to_path_buf()]
+        );
     }
 }

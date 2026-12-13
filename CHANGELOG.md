@@ -117,6 +117,12 @@ The upstream source code remained available for manual builds at this release. T
 
 ## Fork Modifications (nowaytouse/czkawka)
 
+### Media recovery and upstream image decoding - 2026-12-14
+
+- Merged upstream through `0dd9cb04`, including ImagIA decoding, image cache changes, logging and the shared formatting rules. Preserved independent decoded-pixel comparison and the fork's optional native decoders.
+- Added special media discovery under Organize Files. Filter evidence, select originals and companion files, and recover them under their original relative paths with conflict and source checks.
+- Moved original JPEG extraction from Pemia to Krokiet. Read the complete JXL container, preserve the original JPEG stream and verify reconstructed bytes before publication. Keep the JXL source.
+
 ### Local comparison, folder replication and filename privacy - 2026-12-11
 
 - Added exact still-raster and encoded-packet comparisons for media whose descriptive metadata differs. Extended the perceptual controls and brought CLI image hash sizes up to the desktop range.

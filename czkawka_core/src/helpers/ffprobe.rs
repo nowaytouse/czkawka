@@ -26,8 +26,7 @@
 
 use std::process::Command;
 
-use crate::common::ffmpeg_utils::VideoTool;
-use crate::common::process_utils::disable_windows_console_window;
+use crate::common::{ffmpeg_utils::VideoTool, process_utils::disable_windows_console_window};
 
 /// Execute ffprobe with default settings and return the extracted data.
 ///
@@ -143,7 +142,12 @@ impl std::fmt::Display for FfProbeError {
         match self {
             Self::Io(e) => e.fmt(f),
             Self::Status(o) => {
-                write!(f, "ffprobe exited with status code {}: {}", o.status, String::from_utf8_lossy(&o.stderr))
+                write!(
+                    f,
+                    "ffprobe exited with status code {}: {}",
+                    o.status,
+                    String::from_utf8_lossy(&o.stderr)
+                )
             }
             Self::Deserialize(e) => e.fmt(f),
         }

@@ -42,8 +42,10 @@ import { PopupToolSettings } from "popups/popup_tool_settings.slint";
 import { Translations } from "globals/translations.slint";
 import { ImageCompareOverlay } from "screens/image_compare.slint";
 import { ColorPalette } from "globals/color_palette.slint";
+import { MediaRecoveryState, RecoveryRow } from "globals/media_recovery_state.slint";
+import { MediaRecoveryScreen } from "screens/media_recovery.slint";
 
-export {Settings, Callabler, GuiState, Translations, Palette, DiskUsageState, HelpState, FolderMirrorState, MirrorFolder}
+export {MediaRecoveryState, RecoveryRow, Settings, Callabler, GuiState, Translations, Palette, DiskUsageState, HelpState, FolderMirrorState, MirrorFolder}
 
 export component MainWindow inherits Window {
     default-font-family: "Noto Sans SC";
@@ -100,6 +102,7 @@ export component MainWindow inherits Window {
     in-out property <[SingleMainListModel]> video_optimizer_model: [];
 
     VerticalBox {
+        visible: !MediaRecoveryState.opened;
         HorizontalBox {
             vertical-stretch: 1.0;
             preferred-height: 300px;
@@ -477,6 +480,14 @@ export component MainWindow inherits Window {
         width: root.width;
         height: root.height;
         z: 500;
+    }
+
+    if MediaRecoveryState.opened: MediaRecoveryScreen {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        z: 600;
     }
 
     if GuiState.file_dialog_open: Rectangle {

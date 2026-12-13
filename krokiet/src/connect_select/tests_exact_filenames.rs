@@ -1,9 +1,11 @@
 use slint::{Model, ModelRc};
 
 use super::{Property, prevent_selecting_protected_rows, select_by_property};
-use crate::common::{create_model_from_model_vec, split_u64_into_i32s};
-use crate::test_common::get_main_list_model;
-use crate::{ActiveTab, SingleMainListModel};
+use crate::{
+    ActiveTab, SingleMainListModel,
+    common::{create_model_from_model_vec, split_u64_into_i32s},
+    test_common::get_main_list_model,
+};
 
 fn filename_groups(first: u64, second: u64) -> ModelRc<SingleMainListModel> {
     let mut header = get_main_list_model();
@@ -15,7 +17,14 @@ fn filename_groups(first: u64, second: u64) -> ModelRc<SingleMainListModel> {
             ..get_main_list_model()
         }
     };
-    create_model_from_model_vec(&[header.clone(), item(first), item(first), header, item(second), item(second)])
+    create_model_from_model_vec(&[
+        header.clone(),
+        item(first),
+        item(first),
+        header,
+        item(second),
+        item(second),
+    ])
 }
 
 #[test]
@@ -24,7 +33,14 @@ fn exact_filename_extreme_selection_stays_in_zero_valued_groups() {
         let model = filename_groups(100, 0);
         let (checked, _, selected) = select_by_property(&model, ActiveTab::ExactFilenames, property, true);
         assert_eq!(checked, 2);
-        assert_eq!(selected.iter().enumerate().filter_map(|(idx, row)| row.checked.then_some(idx)).collect::<Vec<_>>(), [1, 4]);
+        assert_eq!(
+            selected
+                .iter()
+                .enumerate()
+                .filter_map(|(idx, row)| row.checked.then_some(idx))
+                .collect::<Vec<_>>(),
+            [1, 4]
+        );
     }
 }
 
@@ -32,7 +48,14 @@ fn exact_filename_extreme_selection_stays_in_zero_valued_groups() {
 fn exact_filename_minimum_selection_handles_maximum_values_and_ties() {
     let model = filename_groups(100, u64::MAX);
     let (_, _, selected) = select_by_property(&model, ActiveTab::ExactFilenames, Property::Size, false);
-    assert_eq!(selected.iter().enumerate().filter_map(|(idx, row)| row.checked.then_some(idx)).collect::<Vec<_>>(), [1, 4]);
+    assert_eq!(
+        selected
+            .iter()
+            .enumerate()
+            .filter_map(|(idx, row)| row.checked.then_some(idx))
+            .collect::<Vec<_>>(),
+        [1, 4]
+    );
 }
 
 #[test]

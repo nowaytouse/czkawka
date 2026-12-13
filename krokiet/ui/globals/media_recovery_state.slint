@@ -1,0 +1,32 @@
+export struct RecoveryRow {
+    id: int,
+    relative: string,
+    detail: string,
+    selectable: bool,
+    marked: bool,
+    problem: bool,
+    completed: bool,
+}
+
+export global MediaRecoveryState {
+    in-out property <bool> supported;
+    in-out property <bool> opened;
+    in-out property <bool> busy;
+    in-out property <bool> jpeg;
+    in-out property <bool> moving;
+    in-out property <string> source;
+    in-out property <string> destination;
+    in-out property <string> status;
+    in-out property <string> selection;
+    in-out property <int> selected_count;
+    in-out property <int> category;
+    in-out property <[RecoveryRow]> rows;
+    callback choose(bool, bool);
+    callback scan();
+    callback clear();
+    callback filter(int);
+    callback mark(int, bool);
+    callback mark_all(bool);
+    callback apply();
+    callback stop();
+}

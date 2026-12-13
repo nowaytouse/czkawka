@@ -2,10 +2,14 @@ pub mod model_processor;
 
 use slint::{ComponentHandle, Model, ModelRc};
 
-use crate::connect_row_selection::checker::{get_number_of_enabled_items, set_number_of_enabled_items};
-use crate::connect_row_selection::reset_selection;
-use crate::simpler_model::SimplerSingleMainListModel;
-use crate::{ActiveTab, Callabler, GuiState, LoadImagePreviewRequest, MainWindow, SingleMainListModel};
+use crate::{
+    ActiveTab, Callabler, GuiState, LoadImagePreviewRequest, MainWindow, SingleMainListModel,
+    connect_row_selection::{
+        checker::{get_number_of_enabled_items, set_number_of_enabled_items},
+        reset_selection,
+    },
+    simpler_model::SimplerSingleMainListModel,
+};
 
 pub type ProcessingResult = Vec<(usize, SimplerSingleMainListModel, Option<Result<(), String>>)>;
 
@@ -40,7 +44,10 @@ impl DebugPrintModelRc for ModelRc<SingleMainListModel> {
 }
 
 // Removes orphan items in groups
-pub(crate) fn remove_single_items_in_groups(mut items: Vec<SingleMainListModel>, have_header: bool) -> Vec<SingleMainListModel> {
+pub(crate) fn remove_single_items_in_groups(
+    mut items: Vec<SingleMainListModel>,
+    have_header: bool,
+) -> Vec<SingleMainListModel> {
     // When have header, we must also throw out orphaned items
     if have_header && !items.is_empty() {
         // First row must be header
@@ -91,7 +98,10 @@ pub(crate) fn remove_single_items_in_groups(mut items: Vec<SingleMainListModel>,
     items
 }
 
-fn prepare_results_after_removal(items: Vec<SingleMainListModel>, have_header: bool) -> (Vec<SingleMainListModel>, u64) {
+fn prepare_results_after_removal(
+    items: Vec<SingleMainListModel>,
+    have_header: bool,
+) -> (Vec<SingleMainListModel>, u64) {
     let mut items = remove_single_items_in_groups(items, have_header);
     for item in &mut items {
         item.focused_row = false;
@@ -105,7 +115,8 @@ pub(crate) fn replace_results_after_removal(app: &MainWindow, active_tab: Active
     active_tab.set_tool_model(app, ModelRc::new(slint::VecModel::from(items)));
     reset_selection(app, active_tab, true);
     set_number_of_enabled_items(app, active_tab, checked);
-    app.global::<Callabler>().invoke_load_image_preview(LoadImagePreviewRequest::default());
+    app.global::<Callabler>()
+        .invoke_load_image_preview(LoadImagePreviewRequest::default());
 }
 
 pub struct CheckedItemsInfo {
@@ -201,8 +212,7 @@ mod tests {
     use slint::VecModel;
 
     use super::*;
-    use crate::simpler_model::ToSlintModel;
-    use crate::test_common::get_model_vec;
+    use crate::{simpler_model::ToSlintModel, test_common::get_model_vec};
 
     #[test]
     fn filename_removal_prunes_orphans_and_preserves_unaffected_protected_groups() {

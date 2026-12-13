@@ -41,7 +41,7 @@
 
 ![Krokiet](https://github.com/user-attachments/assets/3cc7ec6a-3d6a-42cb-9d33-4b0f0c547af6)
 
-Changelog about each version can be found in [CHANGELOG.md](Changelog.md).
+Changelog about each version can be found in [CHANGELOG.md](CHANGELOG.md).
 
 New releases can be found in [Github releases](https://github.com/qarmin/czkawka/releases) and nightly builds also in [Nightly releases](https://github.com/qarmin/czkawka/releases/tag/Nightly)
 
@@ -51,14 +51,14 @@ You can read more about the 12.0 release, its new features, and the issues that 
 
 ## Fork-specific features (master branch)
 
-This fork tracks upstream [`qarmin/czkawka`](https://github.com/qarmin/czkawka) `master` (merged through `9945e352`, release `12.0.2`, checked 2026-12-11). The fork adds:
+This fork tracks upstream [`qarmin/czkawka`](https://github.com/qarmin/czkawka) `master` (merged through `0dd9cb04`, release `12.0.2`, checked 2026-12-14). The fork adds:
 
 `master` is the fork's only development and publication branch. The former `all-features`, feature, experimental and backup branches were consolidated and retired on 2026-10-30. Their commit histories remain reachable from `master`; preserve any existing external recovery archives and verify their availability before relying on them. All maintained fork features remain on this branch.
 
 ### From upstream (merged regularly)
 
 - **Geometric invariance (Similar Images)** - match mirrored/flipped images; optional 90-degree rotation (`Off` / `Mirror + Flip` / `Mirror + Flip + Rotate 90`). Similar-images cache files change when this setting changes; the cache is regenerated automatically.
-- Other upstream fixes and features through 12.0.2 (see [Changelog.md](Changelog.md)).
+- Other upstream fixes and features through 12.0.2 (see [CHANGELOG.md](CHANGELOG.md)).
 - Upstream follow-up through `74f4ca94`: scan rows are prepared before bulk GUI publication, disk-usage selection uses a separate overlay, hardware encoder probing tries supported frame sizes, and Fedora dependency updates preserve real failure statuses. The fork retains its protected-row state and independent Exact File Names results in the new row pipeline.
 - Upstream `1cdc6a43` adds disk-usage extension highlighting, treemap folder headers, per-preset chart settings, and native trash actions. Krokiet's disk-usage trash action checks file protection for the selected path and its descendants before moving anything.
 
@@ -67,6 +67,7 @@ This fork tracks upstream [`qarmin/czkawka`](https://github.com/qarmin/czkawka) 
 - **File protection** - mark any result as protected so it is never deleted, moved, hardlinked, symlinked or renamed by the app. Protected files stay visible in the results with an amber marker and a disabled checkbox, and are remembered across scans and restarts (stored in `protected_files.json`). Protect/unprotect a whole selection with the toolbar buttons, or a single file from the right-click context menu; clear the whole set from Settings.
 - **Organize Files** - its **Find same names** action groups matching filenames, including extensions and letter case, across folders without comparing file contents or sizes. Its scan results and selections stay separate from Duplicate Files. Allowed extensions and the general file-size limits can restrict the scan. Selecting an image row shows the standard Krokiet preview when Image preview is enabled in this tab's subsettings. Matching names do not prove identical content; review results before using the existing protected-file, reference-folder, confirmation, and trash safeguards. Unsupported non-UTF-8 file paths are skipped with a warning instead of being grouped through lossy conversion.
   Renaming a result removes it from its old filename group and prunes orphaned groups; rescan to discover matches for the new name. Removing results resets focus, selection anchors and stale previews while preserving remaining checkboxes, reference rows and protection. Exports reflect the remaining visible groups. Property selection stays within each group, including zero-size files and tied timestamps.
+- **Media recovery** in Organize Files opens a read-only preview for a file or a folder tree. On macOS and Linux use **Find special media** to identify HDR, layered, high-bit-depth, animated or unusual video sources. **Restore JPEG from JXL** reconstructs original JPEG bytes without re-encoding. [Recovery, selection and verification](docs/MEDIA_RECOVERY.md).
 - **Folder Mirror** is the second action in Organize Files. By default it reorganizes existing files in A using B as a read-only template. Select **Make A an exact copy** to also copy missing files and replace changed contents. The main table previews both modes before manual Apply.
 - **Similar Images extras** - hash sizes up to `8192`, **only same size** filter, **size ratio** filter, and exact byte size in results (on top of upstream similarity settings).
 - **Select all except highest quality** - selection mode in Similar Images that spares the largest pixel count in each group (file size breaks ties). Its visibility can be changed in Settings and is remembered across restarts.
@@ -109,7 +110,7 @@ Video tools check the executable paths set through `CZKAWKA_FFMPEG` and `CZKAWKA
 
 **Rolling latest-stable dependencies are a fork feature.** `just upgrade-check` previews workspace/standalone Rust requirements, transitive updates and Python tools, and reports the current releases of contract exceptions. `just upgrade` updates Cargo lockfiles and refreshes the local Python lock with stable releases. Python tools use rolling lower bounds rather than exact freezes. Changes still require API migration, feature validation and the normal quality gates before publication. Build-tool and container versions are reviewed alongside Rust crates; prereleases are opt-in. See [DEPENDENCIES.md](DEPENDENCIES.md) for the procedure and reviewed exceptions.
 
-The fork keeps exact **bincode 2.0.1** with the legacy wire format so existing cache binaries remain readable; bincode 3.0.0 is a non-compiling retirement notice, not a usable update. Krokiet and Cedinia share **Slint 1.19.1** runtime/build requirements in `[workspace.dependencies]`, permitting compatible patch releases instead of exact pins. Fontique stays on the 0.12 API series used by Slint. The upgrader flags later Slint minor and major releases for review. `Cargo.lock` records exact resolved versions for reproducibility. Cargo builds launched within this repository share its root `target` directory, including standalone tools; `CARGO_TARGET_DIR` can still override it. See [Changelog.md](Changelog.md) under *Fork Modifications*.
+The fork keeps exact **bincode 2.0.1** with the legacy wire format so existing cache binaries remain readable; bincode 3.0.0 is a non-compiling retirement notice, not a usable update. Krokiet and Cedinia share **Slint 1.19.1** runtime/build requirements in `[workspace.dependencies]`, permitting compatible patch releases instead of exact pins. Fontique stays on the 0.12 API series used by Slint. The upgrader flags later Slint minor and major releases for review. `Cargo.lock` records exact resolved versions for reproducibility. Cargo builds launched within this repository share its root `target` directory, including standalone tools; `CARGO_TARGET_DIR` can still override it. See [CHANGELOG.md](CHANGELOG.md) under *Fork Modifications*.
 
 Android build dependencies use the opt-in previews **AGP 9.6.0-alpha04** and **Kotlin Gradle plugin 2.5.0-RC**. Gradle resolved this configuration from its local dependency cache. An APK build needs an Android SDK. The Kotlin runtime override keeps built-in Kotlin enabled. The Android workflow uses **NDK r30 LTS**. See [DEPENDENCIES.md](DEPENDENCIES.md) for the Gradle requirements and validation scope.
 

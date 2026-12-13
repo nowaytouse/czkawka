@@ -1,21 +1,27 @@
-use std::collections::BTreeMap;
-use std::io::{self, BufRead, BufReader, Read};
-use std::path::Path;
-use std::process::Stdio;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
-use std::{mem, thread};
+use std::{
+    collections::BTreeMap,
+    io::{self, BufRead, BufReader, Read},
+    mem,
+    path::Path,
+    process::Stdio,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    thread,
+    time::Duration,
+};
 
 use crossbeam_channel::Sender;
 use rayon::prelude::*;
 
-use super::core::exclude_same_size_and_resolution;
-use super::{SimilarVideos, VideosEntry};
-use crate::common::ffmpeg_utils::VideoTool;
-use crate::common::model::WorkContinueStatus;
-use crate::common::progress_data::{ProgressData, SimilarVideosMode, SimilarVideosStage, ToolStage};
-use crate::common::progress_stop_handler::prepare_thread_handler_common;
+use super::{SimilarVideos, VideosEntry, core::exclude_same_size_and_resolution};
+use crate::common::{
+    ffmpeg_utils::VideoTool,
+    model::WorkContinueStatus,
+    progress_data::{ProgressData, SimilarVideosMode, SimilarVideosStage, ToolStage},
+    progress_stop_handler::prepare_thread_handler_common,
+};
 
 const ENTRIES: &str = concat!(
     "packet=stream_index,pts,dts,duration,flags,size,data_hash:packet_side_data:",
@@ -25,7 +31,11 @@ const ENTRIES: &str = concat!(
 );
 
 impl SimilarVideos {
-    pub(super) fn group_exact_packets(&mut self, stop: &Arc<AtomicBool>, sender: Option<&Sender<ProgressData>>) -> WorkContinueStatus {
+    pub(super) fn group_exact_packets(
+        &mut self,
+        stop: &Arc<AtomicBool>,
+        sender: Option<&Sender<ProgressData>>,
+    ) -> WorkContinueStatus {
         let stage = ToolStage::SimilarVideos(SimilarVideosMode::VisualHash, SimilarVideosStage::CalculatingHashes);
         let progress = prepare_thread_handler_common(sender, stage, self.videos_to_check.len(), 0);
         let entries: Vec<_> = mem::take(&mut self.videos_to_check)
@@ -59,7 +69,8 @@ impl SimilarVideos {
             .filter(|g| g.len() > 1)
             .map(|g| g.into_iter().map(Self::read_video_properties).collect())
             .collect();
-        self.similar_vectors = exclude_same_size_and_resolution(matches, self.params.exclude_videos_with_same_size, false);
+        self.similar_vectors =
+            exclude_same_size_and_resolution(matches, self.params.exclude_videos_with_same_size, false);
         let status = if self.params.generate_thumbnails {
             self.create_thumbnails(sender, stop)
         } else if stop.load(Ordering::Relaxed) {
@@ -77,7 +88,17 @@ impl SimilarVideos {
 fn packet_fingerprint(path: &Path, stop: &AtomicBool) -> io::Result<[u8; 32]> {
     let mut child = VideoTool::Ffprobe
         .command()?
-        .args(["-v", "error", "-show_data_hash", "sha256", "-show_entries", ENTRIES, "-of", "default", "-i"])
+        .args([
+            "-v",
+            "error",
+            "-show_data_hash",
+            "sha256",
+            "-show_entries",
+            ENTRIES,
+            "-of",
+            "default",
+            "-i",
+        ])
         .arg(path)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -110,10 +131,17 @@ fn packet_fingerprint(path: &Path, stop: &AtomicBool) -> io::Result<[u8; 32]> {
                 }
             }
         };
-        let diagnostics = diagnostics.join().map_err(|_| io::Error::other("ffprobe diagnostic reader stopped"))??;
-        let result = report.join().map_err(|_| io::Error::other("ffprobe packet reader stopped"))?;
+        let diagnostics = diagnostics
+            .join()
+            .map_err(|_| io::Error::other("ffprobe diagnostic reader stopped"))??;
+        let result = report
+            .join()
+            .map_err(|_| io::Error::other("ffprobe packet reader stopped"))?;
         if !status.success() || !diagnostics.is_empty() {
-            return Err(io::Error::other(format!("ffprobe {status}: {}", String::from_utf8_lossy(&diagnostics).trim())));
+            return Err(io::Error::other(format!(
+                "ffprobe {status}: {}",
+                String::from_utf8_lossy(&diagnostics).trim()
+            )));
         }
         result
     })
@@ -170,7 +198,8 @@ mod tests {
         let packet = format!("[PACKET]\ndata_hash=SHA256:{}\n[/PACKET]\n", "a".repeat(64));
         let video = "[STREAM]\ncodec_type=video\nnb_read_packets=1\n[/STREAM]\n";
         hash_report(format!("{packet}{video}").as_bytes()).unwrap();
-        hash_report(format!("{packet}[STREAM]\ncodec_type=audio\nnb_read_packets=1\n[/STREAM]\n").as_bytes()).unwrap_err();
+        hash_report(format!("{packet}[STREAM]\ncodec_type=audio\nnb_read_packets=1\n[/STREAM]\n").as_bytes())
+            .unwrap_err();
         hash_report(video.as_bytes()).unwrap_err();
         hash_report(format!("{packet}[PACKET]\n[/PACKET]\n{video}").as_bytes()).unwrap_err();
     }

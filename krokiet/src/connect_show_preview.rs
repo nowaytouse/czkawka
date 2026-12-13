@@ -1,19 +1,23 @@
-use std::fs::metadata;
-use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::{
+    fs::metadata,
+    path::Path,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
+};
 
-use czkawka_core::common::image::{ImgResizeOptions, check_if_can_display_image, get_dynamic_image_from_path};
-use czkawka_core::helpers::debug_timer::Timer;
-use czkawka_core::re_exported::FirFilterType;
-use image::{DynamicImage, Rgba};
+use czkawka_core::{
+    common::image::{ImgResizeOptions, check_if_can_display_image, load_image_from_path},
+    helpers::debug_timer::Timer,
+    re_exported::Image,
+};
 use log::{debug, error};
 use slint::ComponentHandle;
 
-use crate::shared_models::SharedModels;
-use crate::{ActiveTab, Callabler, GuiState, LoadImagePreviewRequest, MainWindow, Settings};
-
-pub type ImageBufferRgba = image::ImageBuffer<image::Rgba<u8>, Vec<u8>>;
+use crate::{
+    ActiveTab, Callabler, GuiState, LoadImagePreviewRequest, MainWindow, Settings, shared_models::SharedModels,
+};
 
 struct PreviewLoadResult {
     image_path: String,
@@ -45,8 +49,10 @@ pub(crate) fn connect_show_preview(app: &MainWindow, shared_models: Arc<Mutex<Sh
         let active_tab = gui_state.get_active_tab();
 
         if !((active_tab == ActiveTab::SimilarImages && settings.get_similar_images_show_image_preview())
-            || ((active_tab == ActiveTab::DuplicateFiles || active_tab == ActiveTab::ExactFilenames) && settings.get_duplicate_image_preview())
-            || ((active_tab == ActiveTab::SimilarVideos || active_tab == ActiveTab::VideoOptimizer) && settings.get_video_thumbnails_preview()))
+            || ((active_tab == ActiveTab::DuplicateFiles || active_tab == ActiveTab::ExactFilenames)
+                && settings.get_duplicate_image_preview())
+            || ((active_tab == ActiveTab::SimilarVideos || active_tab == ActiveTab::VideoOptimizer)
+                && settings.get_video_thumbnails_preview()))
         {
             set_preview_visible(&gui_state, None);
             return;
@@ -74,7 +80,9 @@ pub(crate) fn connect_show_preview(app: &MainWindow, shared_models: Arc<Mutex<Sh
                 .expect("Failed to lock model mutex")
                 .shared_video_optimizer_state
                 .as_ref()
-                .map_or(1, |state| state.get_params().get_generate_number_of_items_in_thumbnail_grid())
+                .map_or(1, |state| {
+                    state.get_params().get_generate_number_of_items_in_thumbnail_grid()
+                })
         } else {
             1
         };
@@ -121,7 +129,11 @@ pub(crate) fn connect_show_preview(app: &MainWindow, shared_models: Arc<Mutex<Sh
                 if gui_state.get_preview_image_path() == loaded.image_path.as_str() {
                     return;
                 }
-                gui_state.set_preview_image(convert_into_slint_image_from_rgba(&loaded.rgba_pixels, loaded.width, loaded.height));
+                gui_state.set_preview_image(convert_into_slint_image(
+                    &loaded.rgba_pixels,
+                    loaded.width,
+                    loaded.height,
+                ));
                 debug!("{}", loaded.timer_report);
                 set_preview_visible(&gui_state, Some(loaded.image_path.as_str()));
             });
@@ -145,11 +157,13 @@ fn load_preview_in_background(
 ) -> Option<PreviewLoadResult> {
     let (mut timer, img) = load_image(path)?;
 
-    let mut img_to_use = img.into_rgba8();
+    let (width, height) = (img.width(), img.height());
+    let mut rgba = img.into_rgba8();
 
     if crop_left != -1 && crop_top != -1 && crop_right != -1 && crop_bottom != -1 && orig_width > 0 && orig_height > 0 {
-        img_to_use = draw_crop_rectangle_on_image(
-            img_to_use,
+        draw_crop_rectangle_on_image(
+            &mut rgba,
+            width,
             crop_left,
             crop_top,
             crop_right,
@@ -166,9 +180,9 @@ fn load_preview_in_background(
     let timer_report = timer.report("total", true);
     Some(PreviewLoadResult {
         image_path: path.to_string_lossy().into_owned(),
-        rgba_pixels: img_to_use.as_raw().clone(),
-        width: img_to_use.width(),
-        height: img_to_use.height(),
+        rgba_pixels: rgba,
+        width,
+        height,
         timer_report,
     })
 }
@@ -183,24 +197,23 @@ fn set_preview_visible(gui_state: &GuiState, preview: Option<&str>) {
     }
 }
 
-fn convert_into_slint_image_from_rgba(pixels: &[u8], width: u32, height: u32) -> slint::Image {
-    let buffer = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(pixels, width, height);
+fn convert_into_slint_image(rgba: &[u8], width: u32, height: u32) -> slint::Image {
+    let buffer = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(rgba, width, height);
     slint::Image::from_rgba8(buffer)
 }
 
-fn load_image(image_path: &Path) -> Option<(Timer, DynamicImage)> {
+fn load_image(image_path: &Path) -> Option<(Timer, Image)> {
     if !image_path.is_file() {
         return None;
     }
 
     let mut debug_timer = Timer::new("Loading and converting image in slint");
 
-    let img = match get_dynamic_image_from_path(
+    let img = match load_image_from_path(
         &image_path.to_string_lossy(),
         Some(ImgResizeOptions {
             max_width: 1024,
             max_height: 1024,
-            filter: FirFilterType::Bilinear,
         }),
     ) {
         Ok(img) => img.image,
@@ -216,7 +229,8 @@ fn load_image(image_path: &Path) -> Option<(Timer, DynamicImage)> {
 }
 
 fn draw_crop_rectangle_on_image(
-    mut buf: ImageBufferRgba,
+    buf: &mut [u8],
+    buf_width: u32,
     crop_left: i32,
     crop_top: i32,
     crop_right: i32,
@@ -224,9 +238,9 @@ fn draw_crop_rectangle_on_image(
     original_width: u32,
     _original_height: u32,
     images_in_thumbnails_line: u32,
-) -> ImageBufferRgba {
-    let width = buf.width() / images_in_thumbnails_line;
-    let height = buf.height() / images_in_thumbnails_line;
+) {
+    let width = buf_width / images_in_thumbnails_line;
+    let height = (buf.len() / 4) as u32 / buf_width / images_in_thumbnails_line;
 
     let scale_factor = original_width as f32 / width as f32;
 
@@ -241,7 +255,7 @@ fn draw_crop_rectangle_on_image(
     let b = (crop_bottom.max(0) as u32).min(height.saturating_sub(1));
 
     if l > r || t > b {
-        return buf;
+        return;
     }
 
     let thickness = (width.max(height) / 100 * images_in_thumbnails_line).max(2);
@@ -260,7 +274,13 @@ fn draw_crop_rectangle_on_image(
                     for x in left_x..=right_x {
                         for y in [top_y, bottom_y] {
                             if (0..height).contains(&y) && (0..width).contains(&x) {
-                                buf.put_pixel(x + x_im * width, y + y_im * height, get_pixel_color(x, y));
+                                put_pixel(
+                                    buf,
+                                    buf_width,
+                                    x + x_im * width,
+                                    y + y_im * height,
+                                    get_pixel_color(x, y),
+                                );
                             }
                         }
                     }
@@ -273,7 +293,13 @@ fn draw_crop_rectangle_on_image(
                     for y in top_y..=bottom_y {
                         for x in [left_x, right_x] {
                             if (0..height).contains(&y) && (0..width).contains(&x) {
-                                buf.put_pixel(x + x_im * width, y + y_im * height, get_pixel_color(x, y));
+                                put_pixel(
+                                    buf,
+                                    buf_width,
+                                    x + x_im * width,
+                                    y + y_im * height,
+                                    get_pixel_color(x, y),
+                                );
                             }
                         }
                     }
@@ -281,26 +307,28 @@ fn draw_crop_rectangle_on_image(
             }
         }
     }
+}
 
-    buf
+fn put_pixel(buf: &mut [u8], buf_width: u32, x: u32, y: u32, color: [u8; 4]) {
+    let start = (y as usize * buf_width as usize + x as usize) * 4;
+    buf[start..start + 4].copy_from_slice(&color);
 }
 
 #[inline]
-fn get_pixel_color(x: u32, y: u32) -> Rgba<u8> {
+fn get_pixel_color(x: u32, y: u32) -> [u8; 4] {
     match (x + y) % 9 {
-        0 => Rgba([127u8, 0u8, 0u8, 255u8]),
-        1 => Rgba([0u8, 127u8, 0u8, 255u8]),
-        2 => Rgba([0u8, 0u8, 127u8, 255u8]),
-        3 => Rgba([255u8, 255u8, 0u8, 255u8]),
-        4 => Rgba([0u8, 255u8, 255u8, 255u8]),
-        5 => Rgba([255u8, 0u8, 255u8, 255u8]),
-        6 => Rgba([255u8, 255u8, 255u8, 255u8]),
-        7 => Rgba([128u8, 0u8, 128u8, 255u8]),
-        8 => Rgba([0u8, 0u8, 0u8, 255u8]),
+        0 => [127u8, 0u8, 0u8, 255u8],
+        1 => [0u8, 127u8, 0u8, 255u8],
+        2 => [0u8, 0u8, 127u8, 255u8],
+        3 => [255u8, 255u8, 0u8, 255u8],
+        4 => [0u8, 255u8, 255u8, 255u8],
+        5 => [255u8, 0u8, 255u8, 255u8],
+        6 => [255u8, 255u8, 255u8, 255u8],
+        7 => [128u8, 0u8, 128u8, 255u8],
+        8 => [0u8, 0u8, 0u8, 255u8],
         _ => unreachable!("Modulo 9 should always be in 0..8"),
     }
 }
-
 #[cfg(test)]
 mod tests {
     use std::sync::atomic::{AtomicU64, Ordering};

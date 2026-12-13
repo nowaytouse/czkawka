@@ -39,7 +39,10 @@ impl BuildRuntimeInfo {
     /// Before `start_background_probes` or `detect_and_store` completes, all `*_runtime`
     /// fields are `false` and `probes_complete` is `false`.
     pub fn get() -> Self {
-        INFO.get_or_init(|| RwLock::new(Self::defaults())).read().expect("BuildRuntimeInfo lock poisoned").clone()
+        INFO.get_or_init(|| RwLock::new(Self::defaults()))
+            .read()
+            .expect("BuildRuntimeInfo lock poisoned")
+            .clone()
     }
 
     /// Spawns a background thread that runs all probes and stores the result.
@@ -119,7 +122,9 @@ impl BuildRuntimeInfo {
         );
         if self.probes_complete {
             if self.heif_build && !self.heif_runtime_hevc {
-                text.push_str("\n\nNote: HEIF HEVC runtime probe failed - install libheif-plugin-libde265 to decode .heic files.");
+                text.push_str(
+                    "\n\nNote: HEIF HEVC runtime probe failed - install libheif-plugin-libde265 to decode .heic files.",
+                );
             }
             if self.heif_build && !self.heif_runtime_av1 {
                 text.push_str("\n\nNote: HEIF AV1 runtime probe failed - install libheif-plugin-dav1d or libheif-plugin-aomdec to decode AV1 HEIF/AVIF files.");
@@ -212,6 +217,10 @@ impl BuildRuntimeInfo {
 
         let mut cmd = std::process::Command::new(name);
         disable_windows_console_window(&mut cmd);
-        cmd.arg("-version").stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
+        cmd.arg("-version")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
     }
 }

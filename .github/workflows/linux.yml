@@ -412,19 +412,3 @@ jobs:
           cd ..
 
           target/release/ci_tester target/debug/czkawka_cli
-
-  android:
-    if: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository) && (github.ref == 'refs/heads/master') }}
-    runs-on: ubuntu-26.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Setup rust version and target
-        run: |
-          rustup toolchain install --no-self-update && rustc --version --verbose
-          rustup target add aarch64-linux-android
-
-      - name: Check for Android
-        run: |
-          cd czkawka_core
-          cargo check --locked --target aarch64-linux-android --features "blake_pure"

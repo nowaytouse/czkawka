@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 CORE_MANIFEST = "czkawka_core/Cargo.toml"
-CRATES = ["czkawka_core", "czkawka_cli", "krokiet", "cedinia"]
+CRATES = ["czkawka_core", "czkawka_cli", "krokiet"]
 METAINFOS = ["data/io.github.qarmin.krokiet.metainfo.xml"]
 
 
@@ -46,8 +46,6 @@ def read_file(root: Path, path: str) -> str:
 def build_rules(old: str, new: str, iso_date: str) -> list[Rule]:
     esc = re.escape(old)
     rules = [
-        Rule("cedinia/android/app/build.gradle.kts", f'versionName = "{esc}"', f'versionName = "{new}"'),
-        Rule("cedinia/ui/screens/settings_screen.slint", f'"Cedinia {esc}"', f'"Cedinia {new}"'),
         Rule("krokiet/ui/main_window.slint", f'"Krokiet\\\\n{esc}"', f'"Krokiet\\\\n{new}"'),
         Rule("krokiet/ui/screens/about.slint", f'text: "{esc}";', f'text: "{new}";'),
         Rule("misc/cargo/PublishCore.sh", f'NUMBER="{esc}"', f'NUMBER="{new}"'),
@@ -117,8 +115,6 @@ def main() -> None:
     print(format_yellow("Remaining manual steps:"))
     print(format_yellow("  - add the CHANGELOG.md entry with the release date"))
     print(format_yellow("  - update the release article links in README.md"))
-    print(format_yellow("  - regenerate cedinia/THIRD_PARTY_LICENSES.txt with `just gen_cedinia_licenses`"))
-    print(format_yellow("  - bump `versionCode` in cedinia/android/app/build.gradle.kts before a Play Store upload"))
 
 
 main()

@@ -1,6 +1,6 @@
 # Code style
 
-Applies to every Rust crate in the workspace (`czkawka_core`, `czkawka_cli`, `krokiet`, `cedinia`). `czkawka_core` is a library, so its public API may carry slightly more doc comments than the rest.
+Applies to every Rust crate in the workspace (`czkawka_core`, `czkawka_cli`, `krokiet`). `czkawka_core` is a library, so its public API may carry slightly more doc comments than the rest.
 
 **Formatting & lints**
 - Format with `cargo +nightly fmt`, then `cargo fmt` for stable compatibility
@@ -13,7 +13,7 @@ Applies to every Rust crate in the workspace (`czkawka_core`, `czkawka_cli`, `kr
 - `unwrap()` only in tests.
 - `expect()` in production only when BOTH hold: there is no correct recovery path, and
   continuing would likely hide a serious bug - always with a precise, actionable message. This
-  is visible throughout Krokiet/Cedinia callback code: a Slint weak reference is upgraded with
+  is visible throughout Krokiet callback code: a Slint weak reference is upgraded with
   `expect()` because if the window is already gone there is nothing meaningful to do except crash.
 - Never silently swallow errors with `let _ = ...` unless the failure is genuinely irrelevant.
 - Model domain errors with explicit types (`thiserror`/enums), not raw strings.
@@ -54,7 +54,7 @@ surface warrants more explanation than the rest of the workspace; see `czkawka_c
 
 **`unsafe`**
 Avoid whenever possible. Every `unsafe` block documents its invariants and why the safety
-requirements hold (see cedinia's `#[unsafe(no_mangle)] android_main`).
+requirements hold.
 
 **Files & logging**
 - Keep source files at or below 500 lines; split large files into modules.

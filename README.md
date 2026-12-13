@@ -4,23 +4,17 @@
      
 **Krokiet** ((IPA: [ˈkrɔcɛt]), "croquette" in Polish) new generation GUI frontend, simple, multiplatform, fast and free app to remove unnecessary files from your computer.
 
-
-<div align="center"><img src="https://github.com/user-attachments/assets/ed6dfeea-a984-49e8-a621-8d6ae521c760" alt="cedinia_logo" width="600" /></div>
-
-**Cedinia** - Android touch friendly GUI frontend for Czkawka Core, built with Slint.
-
 ## Features
 
 - **Written in memory-safe Rust** - almost 100% unsafe code free
 - **Amazingly fast** - due multithreading and efficient algorithms
 - **Free, Open Source without any ads**
-- **Multiplatform** - runs on Linux, Windows, macOS, FreeBSD, x86, ARM, RISC-V and even Android
+- **Multiplatform** - runs on Linux, Windows, macOS and FreeBSD across x86, ARM and RISC-V systems
 - **Cache support** - second and further scans should be much faster than the first one
 - **Easy to run, easy to compile** - minimal runtime and build dependencies, portable version available
 - **CLI frontend** - for easy automation
 - **GUI frontend** - Krokiet uses Slint
 - **Core library** - allows to reuse functionality in other apps
-- **Android app** - touch-friendly frontend for Android devices
 - **No spying** - Czkawka does not have access to the Internet, nor does it collect any user information or statistics
 - **Multilingual** - support multiple languages like Polish, English or Italian
 - **Multiple tools to use**:
@@ -74,8 +68,8 @@ This fork tracks upstream [`qarmin/czkawka`](https://github.com/qarmin/czkawka) 
 - **macOS scan notifications** - notification dispatch runs outside the GUI thread to avoid nested main-loop processing by the legacy notification backend.
 - **Modernized Krokiet UI** - updated color system, clearer active and hover states, improved spacing, and refreshed popup and list styling.
 - **Simplified Chinese (zh-CN)** - Noto Sans SC is bundled in Krokiet; maintain it with `just sync-zh-cn`; system locales such as `zh`, `zh-CN`, and `zh-Hans-CN` map to zh-CN on first run.
-- **Krokiet-only fork policy** - the legacy `czkawka_gui` GTK source, packaging, and launchers are intentionally removed. CLI and Cedinia follow upstream behavior; shared core changes are limited to capabilities required by Krokiet and cache compatibility.
-- **Reliability maintenance** - Krokiet rejects existing rename destinations, including dangling symlinks, and orders batch renames to prevent intra-batch collisions. Android builds stop if stale Java classes cannot be removed and retain compiler diagnostics. The regression harness validates fixture paths and creates fresh, non-overwriting test trees. These checks are not a sandbox against concurrent external filesystem changes.
+- **Krokiet is the only GUI in this fork.** The workspace also includes the shared scanning engine and the CLI for automation. The legacy GTK interface and the Android frontend are retired.
+- **Reliability maintenance** - Krokiet rejects existing rename destinations, including dangling symlinks, and orders batch renames to prevent intra-batch collisions. The regression harness validates fixture paths and creates fresh, non-overwriting test trees. These checks are not a sandbox against concurrent external filesystem changes.
 
 ### Comparing media after a metadata edit
 
@@ -110,13 +104,11 @@ Video tools check the executable paths set through `CZKAWKA_FFMPEG` and `CZKAWKA
 
 **Rolling latest-stable dependencies are a fork feature.** `just upgrade-check` previews workspace/standalone Rust requirements, transitive updates and Python tools, and reports the current releases of contract exceptions. `just upgrade` updates Cargo lockfiles and refreshes the local Python lock with stable releases. Python tools use rolling lower bounds rather than exact freezes. Changes still require API migration, feature validation and the normal quality gates before publication. Build-tool and container versions are reviewed alongside Rust crates; prereleases are opt-in. See [DEPENDENCIES.md](DEPENDENCIES.md) for the procedure and reviewed exceptions.
 
-The fork keeps exact **bincode 2.0.1** with the legacy wire format so existing cache binaries remain readable; bincode 3.0.0 is a non-compiling retirement notice, not a usable update. Krokiet and Cedinia share **Slint 1.19.1** runtime/build requirements in `[workspace.dependencies]`, permitting compatible patch releases instead of exact pins. Fontique stays on the 0.12 API series used by Slint. The upgrader flags later Slint minor and major releases for review. `Cargo.lock` records exact resolved versions for reproducibility. Cargo builds launched within this repository share its root `target` directory, including standalone tools; `CARGO_TARGET_DIR` can still override it. See [CHANGELOG.md](CHANGELOG.md) under *Fork Modifications*.
+The fork keeps exact **bincode 2.0.1** with the legacy wire format so existing cache binaries remain readable; bincode 3.0.0 is a non-compiling retirement notice, not a usable update. Krokiet uses **Slint 1.19.1** runtime/build requirements in `[workspace.dependencies]`, permitting compatible patch releases instead of exact pins. Fontique stays on the 0.12 API series used by Slint. The upgrader flags later Slint minor and major releases for review. `Cargo.lock` records exact resolved versions for reproducibility. Cargo builds launched within this repository share its root `target` directory, including standalone tools; `CARGO_TARGET_DIR` can still override it. See [CHANGELOG.md](CHANGELOG.md) under *Fork Modifications*.
 
-Android build dependencies use the opt-in previews **AGP 9.6.0-alpha04** and **Kotlin Gradle plugin 2.5.0-RC**. Gradle resolved this configuration from its local dependency cache. An APK build needs an Android SDK. The Kotlin runtime override keeps built-in Kotlin enabled. The Android workflow uses **NDK r30 LTS**. See [DEPENDENCIES.md](DEPENDENCIES.md) for the Gradle requirements and validation scope.
+The fork maintains **16 Python helpers and four regression test modules** on **Python 3.15+**. They cover translations, release preparation, source checks, test assets and benchmarks. The screenshot helper `misc/screens.sh` also uses the same uv project for its configuration step.
 
-The repository includes **17 Python maintenance scripts and one standard-library regression test module** (18 `.py` files), maintained on **Python 3.15+** as a fork feature: 12 general scripts, four translation helpers, one benchmark plotter and the translation validator's test module. Four maintenance scripts import third-party Python libraries; the remaining sources use the standard library or local modules. The screenshot helper `misc/screens.sh` also embeds a standard-library Python configuration step and uses the same uv project.
-
-`misc/pyproject.toml` requires Python `>=3.15` without an upper bound, targets 3.15 in Ruff/mypy, and declares rolling stable requirements with optional `plots`, `icons` and `test-assets` extras for pandas/matplotlib/tabulate, CairoSVG and Pillow/HEIF. Maintenance recipes select this uv project instead of the system Python; run individual scripts with `uv run --project misc python <script>` and optional tools with `uv run --project misc --extra <name> python <script>`. Native Cairo, Inkscape or FFmpeg may still be needed by the selected operation. The external Flatpak generator uses an isolated uv environment, Python `>=3.15` and its own upstream dependency metadata. `just fix` also runs the validator's path-preservation regression tests. Python is a maintenance requirement; the Rust apps do not acquire a Python runtime dependency. See [DEPENDENCIES.md](DEPENDENCIES.md) for setup, versions and validation limits.
+`misc/pyproject.toml` requires Python `>=3.15` without an upper bound, targets 3.15 in Ruff/mypy, and declares rolling stable requirements with optional `plots` and `test-assets` extras for pandas/matplotlib/tabulate and Pillow/HEIF. Maintenance recipes select this uv project instead of the system Python; run individual scripts with `uv run --project misc python <script>` and optional tools with `uv run --project misc --extra <name> python <script>`. Generating AV1 test assets also requires FFmpeg. The external Flatpak generator uses an isolated uv environment, Python `>=3.15` and its own upstream dependency metadata. `just fix` also runs the validator's path-preservation regression tests. Python is a maintenance requirement; the Rust apps do not acquire a Python runtime dependency. See [DEPENDENCIES.md](DEPENDENCIES.md) for setup, versions and validation limits.
 
 Quality CI runs on `master`, uses the committed lockfile, checks default and software-only feature configurations, and runs workspace regression tests. Only downloaded Cargo sources are cached, not compiled build directories.
 
@@ -124,11 +116,13 @@ Moving `ubuntu-latest` jobs explicitly select the current GitHub-hosted GA image
 
 ### Maintaining the fork
 
+Check **About > Diagnostic Info** for the Git revision of the running app. Several builds may share a version number. On macOS a Cargo build updates the executable in the target directory. Finder launches the executable embedded in the app bundle.
+
 ```bash
 git switch master
 git pull --ff-only origin master
 git fetch upstream
-git merge upstream/master   # preserve the GTK deletion and Krokiet-only features
+git merge upstream/master   # keep the retired frontends out and preserve Krokiet features
 just upgrade-check          # review latest stable dependencies and migrate available updates
 just fix
 just clip
@@ -146,7 +140,6 @@ Each tool uses different technologies, so you can find instructions for each of 
 - [Krokiet GUI (Slint frontend)](krokiet/README.md)</br>
 - [Czkawka CLI](czkawka_cli/README.md)</br>
 - [Czkawka Core](czkawka_core/README.md)</br>
-- [Cedinia](cedinia/README.md)</br>
 
 ## Other apps
 
@@ -174,7 +167,7 @@ console apps, then take a look at these:
 
 Czkawka exposes its common functionality through a crate called **`czkawka_core`**, which can be reused by other projects.
 
-It is written in Rust and is used by the Czkawka CLI, Krokiet, and Cedinia.
+It is written in Rust and is used by the Czkawka CLI and Krokiet.
 
 It is also used by external projects, such as:
 
@@ -222,7 +215,7 @@ Also, I really appreciate work of people that create crates on which Czkawka is 
 - **S** - Wait, what?
 - **Y** - Krokiet and Czkawka, in case you did not know, let you clean unnecessary files from your disk. They are completely free...
 - **S** - That is nice, but I am thirsty...
-- **Y** - ...they work on Windows, Linux and macOS, and some people even port them to FreeBSD and Android...
+- **Y** - ...they work on Windows, Linux and macOS, and some people even port them to FreeBSD...
 
 
 ## AI Policy
@@ -231,7 +224,7 @@ The vast majority of the code in this project was written by me (qarmin) without
 That said, every pull request, whether created with AI or not, must meet proper quality standards. The author must be able to clearly explain what the code does, without relying on AI for that explanation. I manually review every PR and test each change, so the risk of incorrect code slipping through is low. Still, to avoid wasting time, please refrain from submitting AI Slop PRs.
 
 ## Officially Supported Projects
-This fork publishes and validates Krokiet and the Czkawka CLI. Cedinia is kept at the upstream baseline.
+This fork publishes and validates Krokiet and the Czkawka CLI.
 
 Czkawka does not have an official website, so do not trust any sites that claim to be the official one.  
 
@@ -241,7 +234,7 @@ If you use packages from unofficial sources, make sure they are safe.
 
 All images and audio files are licensed under the [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) license.
 
-Czkawka Core and CLI are licensed under the [MIT](https://mit-license.org/) license. Krokiet and Cedinia are licensed under [GPL-3.0-only](https://www.gnu.org/licenses/gpl-3.0.en.html) due to Slint license requirements.
+Czkawka Core and CLI are licensed under the [MIT](https://mit-license.org/) license. Krokiet is licensed under [GPL-3.0-only](https://www.gnu.org/licenses/gpl-3.0.en.html) due to Slint license requirements.
 
 ## Donations
 

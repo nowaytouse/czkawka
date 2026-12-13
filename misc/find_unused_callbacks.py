@@ -4,15 +4,6 @@ import sys
 
 excluded = ["theme_changed"]  # Executed from Slint
 
-# Callbacks with platform-specific cfg-gated implementations (e.g. #[cfg(target_os = "android")]
-# and #[cfg(not(target_os = "android"))]) produce two matches but are intentionally correct.
-allowed_multiple: set[str] = {
-    "open_path",
-    "open_parent_folder",
-    "open_url",
-    "request_storage_permission",
-}
-
 
 def find_files(root: str, ext: str, folder: str | None) -> list[str]:
     files = []
@@ -91,7 +82,7 @@ for callback in callbacks:
     if len(matches) == 0:
         print(f"Error: Callback {format_green(callback)} has NO Rust implementation")
         errors_found = True
-    elif len(matches) > 1 and callback not in allowed_multiple:
+    elif len(matches) > 1:
         print(f"Error: Callback {format_green(callback)} has {len(matches)} Rust implementations (expected 1)")
         errors_found = True
 

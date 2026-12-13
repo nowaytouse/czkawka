@@ -667,7 +667,7 @@ pub struct SimilarVideosArgs {
     #[clap(
         long,
         help = "Generate thumbnails for found similar videos",
-        long_help = "Generate thumbnails for found similar videos. Thumbnail preview is only available in GUI (krokiet/cedinia), but generating them via CLI can pre-populate the cache for later GUI usage."
+        long_help = "Generate thumbnails for found similar videos. Thumbnail preview is only available in Krokiet, but generating them via CLI can pre-populate the cache for later GUI usage."
     )]
     pub generate_thumbnails: bool,
     #[clap(

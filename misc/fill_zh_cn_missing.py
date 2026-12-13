@@ -256,7 +256,7 @@ def main() -> None:
     )
     args = parser.parse_args()
     root = pathlib.Path(__file__).resolve().parent.parent
-    for project, extra in (("czkawka_core", CORE_ZH_CN), ("krokiet", KROKIET_ZH_CN), ("cedinia", {})):
+    for project, extra in (("czkawka_core", CORE_ZH_CN), ("krokiet", KROKIET_ZH_CN)):
         added = merge_zh_cn(root / project / "i18n", project, extra, args.import_dir)
         print(f"{project}: added {added} zh-CN keys")
 

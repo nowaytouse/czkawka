@@ -22,8 +22,7 @@ paths must agree. Prereleases require a separate explicit request.
    security notices and retired packages. If a usable latest release needs newer stable Rust,
    raise the workspace's minimum consistently and verify with that toolchain. Review exact
    pins explicitly; they are compatibility contracts, not permanent freezes.
-4. Check Python tools in `misc/pyproject.toml` (including exact pins), Android Gradle plugin
-   and its Gradle/JDK requirements, GitHub Actions releases and
+4. Check Python tools in `misc/pyproject.toml` (including exact pins), GitHub Actions releases and
    container bases. Pin Actions to full release commit SHAs and images to verified official
    digests. Use the latest stable base, not a development image with a larger version number.
    `misc/add_icon_exe/Cargo.toml` is a manifest template without a source target; check its
@@ -35,7 +34,7 @@ paths must agree. Prereleases require a separate explicit request.
    minor/major releases remain discoverable with `--incompatible allow`.
 6. Run `just fix`, `just clip` and `cargo test --locked --workspace`. Check changed standalone
    crates with their own manifests. Validate native decoder features where the platform
-   supports them; desktop checks do not prove Android, Linux, Windows or live GUI behavior.
+   supports them. Record each tested platform and live GUI check separately.
 7. Review the complete diff and `git diff --check`. Record updates and exceptions in the
    fork changelog. When publication is authorized, explicitly stage intended files, commit with an `[AI]` title, push
    only `origin/master`, pull with `--ff-only`, and verify clean tracked/untracked porcelain
@@ -55,14 +54,14 @@ repository, remote default branch, installed apps or release binaries as part of
 | Slint family | Shared `~1.19.0` runtime/build requirements with Fontique `0.12` | Keep Slint and Krokiet on the same Fontique API series so the Linux `fontconfig-dlopen` feature applies to Slint. Coordinate later Fontique API updates with Slint, and preserve renderer support and the bundled Chinese font. |
 | `encoding_rs` | `0.8.35`, selected by `yaml-rust2 0.13.1` | This YAML release requires `encoding_rs = "=0.8.35"`. Revisit with the next compatible YAML release. |
 | `little_exif` | Exact upstream revision [`d3dd078e`](https://github.com/TechnikTobi/little_exif/commit/d3dd078ec333b119d7daa74a0805ca97fe38a09d) | Published `0.6.23` still resolves the vulnerable `quick-xml 0.37.5`. The upstream fix uses `0.41.0`. `just upgrade-check` reports new registry releases. Return to the registry and remove the updater exclusion when a release includes the fix and the locked audit and synthetic EXIF tests pass. |
-| Android previews | AGP 9.6.0-alpha08 and KGP 2.5.0 | Keep built-in Kotlin enabled with Android's documented higher-KGP classpath mechanism. Gradle 9.9.3 configured the project with these versions. APK validation requires an Android SDK. Recheck published coordinates and the Gradle warning gate on each Android dependency pass. |
 | Linux release ABI | Explicit Ubuntu 24.04 artifact builders | Updating a release builder can raise the required system-library baseline. Move it only after reviewing supported distributions; normal moving-alias jobs now explicitly use the current hosted Ubuntu 26.04 GA image. |
 | macOS Skia | Platform-compatible feature set | Upstream Skia has separate Metal and Vulkan macOS prebuilt artifacts. Validate supported combinations separately; do not combine unsupported backends or remove them from other platforms. |
 
 The bincode retirement notice is documented in the [published source](https://docs.rs/crate/bincode/3.0.0/source/src/lib.rs).
-The [Android Gradle plugin compatibility table](https://developer.android.com/build/releases/about-agp)
-defines the corresponding Gradle requirements. Recheck both when updating; this document does
-not assert that an old exception remains necessary indefinitely.
+
+## Desktop scope as of 2026-12-14
+
+Krokiet is the only GUI. Android toolchain and packaging notes in dated reviews below are historical. Cargo may still resolve platform-specific packages for cross-platform dependencies. Check the active target with `cargo tree --locked -p krokiet`.
 
 ## Upstream and Android preview follow-up: 2026-11-16
 
@@ -173,10 +172,7 @@ not assert that an old exception remains necessary indefinitely.
 
 ## Python script dependencies
 
-There are 18 Python source files: 17 maintenance scripts (12 in `misc/`, four translation
-helpers and one benchmark plotter) plus one standard-library validator regression test module.
-Four maintenance scripts import third-party libraries; the remaining 14 sources use only the
-standard library or local modules. The app itself remains Rust-based.
+The 20 Python sources include 16 maintenance helpers and four regression test modules. The translator, test asset generator and benchmark plotter import third-party packages. The desktop app runs without Python.
 In addition, `misc/screens.sh` embeds one standard-library Python JSON configuration step;
 it also runs through the maintained Python 3.15+ uv project.
 
@@ -198,7 +194,7 @@ uv run --project misc python --version
 uv run --project misc python misc/ai_translate/validate_translations.py krokiet/i18n --languages zh-CN
 ```
 
-The Python-backed version, license, translation and dead-code recipes explicitly use this
+The Python-backed version, translation and dead-code recipes explicitly use this
 project, including when the ignored root quality files have not yet been generated by `just fix`.
 Direct `python3 <script>` or executable shebang calls use the caller's interpreter; use Python
 3.15+ or the uv commands above. The generated root project inherits the same baseline and tool
@@ -206,24 +202,22 @@ settings. Python is required for maintenance scripts, not for running the Rust a
 
 Its eight base dependencies include quality tools, pandas typing stubs and retained manual
 Fluent/OpenCC/font maintenance tools. `pandas-stubs` does not install runtime pandas.
-Three optional extras declare six additional runtime libraries without making image encoders
+Two optional extras declare five additional runtime libraries without making image encoders
 or plotting libraries mandatory for routine source checks:
 
 | Extra | Script | Reviewed stable dependencies (2026-11-06) |
 |-------|--------|------------------------------------------|
 | `plots` | `misc/test_compilation_speed_size/generate_md_and_plots.py` | pandas 3.1.1, matplotlib 3.11.2, tabulate 0.10.0 |
-| `icons` | `misc/gen_android_icons.py` | CairoSVG 2.9.1; system Cairo is required, or use the existing Inkscape fallback |
 | `test-assets` | `misc/gen_test_assets.py` | Pillow 13.0.0, pillow-heif 1.8.1; the AV1 probe also uses system FFmpeg |
 
 For example, from the repository root:
 
 ```bash
 uv run --project misc --extra plots python misc/test_compilation_speed_size/generate_md_and_plots.py
-uv run --project misc --extra icons python misc/gen_android_icons.py
 uv run --project misc --extra test-assets python misc/gen_test_assets.py
 ```
 
-These commands generate output; run them only when intentionally updating charts, icons or
+These commands generate output; run them only when intentionally updating charts or
 probe assets. Dependency validation uses synthetic inputs and temporary output directories.
 The translator uses Ollama Python 0.6.3 and requires a separately running local Ollama service;
 upgrading its Python client does not authorize sending translation requests or downloading models.

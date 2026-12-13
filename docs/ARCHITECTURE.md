@@ -6,8 +6,7 @@
 czkawka/
 ├-- czkawka_core/   # Scanning logic - shared library used by all frontends
 ├-- czkawka_cli/    # Command-line interface
-├-- krokiet/        # Primary desktop GUI - Slint-based
-├-- cedinia/        # Android / mobile GUI - Slint-based
+├-- krokiet/        # Desktop GUI - Slint-based
 └-- misc/           # Scripts: AI translation, validation, benchmarks, CI helpers
 ```
 
@@ -73,32 +72,6 @@ An `Arc<Mutex<SharedModels>>` holds the last scan result and parameters of scan 
 
 ---
 
-## cedinia
-
-The Android (and secondary desktop) GUI. Architecture mirrors Krokiet but adapts to mobile
-constraints. Compiled as `cdylib` for Android (loaded via `android-activity`).
-
-**Entry points:**
-- Android: `#[unsafe(no_mangle)] fn android_main(android_app: AndroidApp)` in `src/lib.rs`
-- Desktop: `fn run_app()` in `src/app.rs`
-
-**Android-specific:**
-- File picker uses JNI to call into a Kotlin/Java helper embedded via `include_bytes!` (DEX).
-- Storage permissions requested at runtime; `AppState.storage_permission_granted` gates scanning.
-- System insets (`inset_top`, `inset_bottom`) plumbed through to Slint for edge-to-edge layout.
-- `android_logger` routes Rust log output to logcat.
-
-**Differences from Krokiet:**
-- Has `SimilarVideos` (audio-fingerprint matching only, via `rusty-chromaprint`), but not
-  `VideoOptimizer` - ffmpeg-based transcoding/crop-detection is not available on Android.
-- Touch-optimised UI (`cedinia/ui/`); momentum-scroll views, bottom sheets, FAB.
-- `flc!` macro (cedinia-specific) in `src/localizer_cedinia.rs`.
-- See `cedinia/docs/ARCHITECTURE.md` ("Differences from krokiet") for the full comparison table.
-
-**Translation:** `flc!("key")` macro; language files in `cedinia/i18n/<lang-code>/cedinia.ftl`.
-
----
-
 ## czkawka_cli
 
 Thin wrapper around `czkawka_core`. Uses `clap` (derive API) for argument parsing and `indicatif`
@@ -121,8 +94,6 @@ for progress bars. No GUI code. Results printed via the tool's `PrintResults` tr
 - `delete_unused_krokiet_slint_imports.py` - Removes dead `import` lines from `.slint` files.
 
 **Packaging / release:**
-- `gen_cedinia_licenses.py` - Generates `THIRD_PARTY_LICENSES.txt` from Cargo metadata.
-- `gen_android_icons.py` - Generates cedinia's Android adaptive-icon assets from an SVG logo.
 - `simplify_and_minify_svg.py` - Minifies SVG icons via Inkscape.
 - `pack_all_backends.sh` / `.ps1` - Bundles an all-backends krokiet binary with per-backend
   launcher scripts into a release zip.

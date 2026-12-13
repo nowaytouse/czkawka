@@ -117,6 +117,11 @@ The upstream source code remained available for manual builds at this release. T
 
 ## Fork Modifications (nowaytouse/czkawka)
 
+### Krokiet desktop workspace - 2026-12-14
+
+- Retired Cedinia and its Android builds, installers, signing and CI tasks. Krokiet is the sole GUI. The CLI and shared scanning library remain available.
+- Updated release scripts, dependency checks, translations and help for the desktop workspace. About > Diagnostic Info lists the decoders available on the current machine.
+
 ### Media recovery and upstream image decoding - 2026-12-14
 
 - Merged upstream through `0dd9cb04`, including ImagIA decoding, image cache changes, logging and the shared formatting rules. Preserved independent decoded-pixel comparison and the fork's optional native decoders.

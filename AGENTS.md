@@ -42,8 +42,8 @@ Never edit `Changelog.md` automatically. It is maintained by hand by the author;
 
 ## Rust Style
 
-Applies to every Rust crate in the workspace (`czkawka_core`, `czkawka_cli`, `krokiet`,
-`cedinia`). Program-specific deviations or elaborations live in that program's own
+Applies to every Rust crate in the workspace (`czkawka_core`, `czkawka_cli`, `krokiet`).
+Program-specific deviations or elaborations live in that program's own
 `AGENTS.md`.
 
 **Formatting & lints**
@@ -57,7 +57,7 @@ Applies to every Rust crate in the workspace (`czkawka_core`, `czkawka_cli`, `kr
 - `unwrap()` only in tests.
 - `expect()` in production only when BOTH hold: there is no correct recovery path, and
   continuing would likely hide a serious bug - always with a precise, actionable message. This
-  is visible throughout Krokiet/Cedinia callback code: a Slint weak reference is upgraded with
+  is visible throughout Krokiet callback code: a Slint weak reference is upgraded with
   `expect()` because if the window is already gone there is nothing meaningful to do except crash.
 - Never silently swallow errors with `let _ = ...` unless the failure is genuinely irrelevant.
 - Model domain errors with explicit types (`thiserror`/enums), not raw strings.
@@ -98,7 +98,7 @@ surface warrants more explanation than the rest of the workspace; see `czkawka_c
 
 **`unsafe`**
 Avoid whenever possible. Every `unsafe` block documents its invariants and why the safety
-requirements hold (see cedinia's `#[unsafe(no_mangle)] android_main`).
+requirements hold.
 
 **Files & logging**
 - Keep source files at or below 500 lines; split large files into modules.
@@ -165,15 +165,15 @@ Running `just fix` must pass before any merge request. It runs, in order:
    The standard-library translation-validator regression suite also runs via
    `uv run --project misc python -m unittest discover -s misc/ai_translate -p 'test_*.py'`.
 4. `bash misc/run_checks.sh` – project-specific checks:
-   - `delete_unused_krokiet_slint_imports.py` for krokiet and cedinia
-   - `find_unused_fluent_translations.py` for all four projects
-   - `find_unused_slint_translations.py` for krokiet and cedinia
-   - `find_unused_callbacks.py` for krokiet and cedinia
-   - `find_unused_settings_properties.py` for krokiet and cedinia
+   - `delete_unused_krokiet_slint_imports.py` for krokiet
+   - `find_unused_fluent_translations.py` for krokiet and czkawka_core
+   - `find_unused_slint_translations.py` for krokiet
+   - `find_unused_callbacks.py` for krokiet
+   - `find_unused_settings_properties.py` for krokiet
 5. `cargo fmt` – Rust formatting.
 6. Platform-aware `cargo clippy --fix` Rust linting. Other platforms use `--all-features
    --all-targets`; macOS checks all features for non-Slint packages and all macOS-compatible
-   Krokiet/Cedinia features except Vulkan. rust-skia publishes separate Metal and Vulkan macOS
+   Krokiet features except Vulkan. rust-skia publishes separate Metal and Vulkan macOS
    binaries, so enabling both in one Cargo build has no supported prebuilt artifact.
 7. `cargo fmt` again – re-format whatever clippy's fixes touched.
 
@@ -190,8 +190,7 @@ If `just fix` produces any output on stderr or exits non-zero the code is not re
 czkawka/
 ├── czkawka_core/   # Scanning logic – shared library used by all frontends
 ├── czkawka_cli/    # Command-line interface
-├── krokiet/        # Primary desktop GUI – Slint-based
-├── cedinia/        # Android / mobile GUI – Slint-based
+├── krokiet/        # Desktop GUI - Slint-based
 └── misc/           # Scripts: AI translation, validation, benchmarks, CI helpers
 ```
 
@@ -257,32 +256,6 @@ An `Arc<Mutex<SharedModels>>` holds the last scan result and parameters of scan 
 
 ---
 
-## cedinia
-
-The Android (and secondary desktop) GUI. Architecture mirrors Krokiet but adapts to mobile
-constraints. Compiled as `cdylib` for Android (loaded via `android-activity`).
-
-**Entry points:**
-- Android: `#[unsafe(no_mangle)] fn android_main(android_app: AndroidApp)` in `src/lib.rs`
-- Desktop: `fn run_app()` in `src/app.rs`
-
-**Android-specific:**
-- File picker uses JNI to call into a Kotlin/Java helper embedded via `include_bytes!` (DEX).
-- Storage permissions requested at runtime; `AppState.storage_permission_granted` gates scanning.
-- System insets (`inset_top`, `inset_bottom`) plumbed through to Slint for edge-to-edge layout.
-- `android_logger` routes Rust log output to logcat.
-
-**Differences from Krokiet:**
-- Has `SimilarVideos` (audio-fingerprint matching only, via `rusty-chromaprint`), but not
-  `VideoOptimizer` - ffmpeg-based transcoding/crop-detection is not available on Android.
-- Touch-optimised UI (`cedinia/ui/`); momentum-scroll views, bottom sheets, FAB.
-- `flc!` macro (cedinia-specific) in `src/localizer_cedinia.rs`.
-- See `cedinia/AGENTS.md` ("Differences from krokiet") for the full comparison table.
-
-**Translation:** `flc!("key")` macro; language files in `cedinia/i18n/<lang-code>/cedinia.ftl`.
-
----
-
 ## czkawka_cli
 
 Thin wrapper around `czkawka_core`. Uses `clap` (derive API) for argument parsing and `indicatif`
@@ -305,8 +278,6 @@ for progress bars. No GUI code. Results printed via the tool's `PrintResults` tr
 - `delete_unused_krokiet_slint_imports.py` – Removes dead `import` lines from `.slint` files.
 
 **Packaging / release:**
-- `gen_cedinia_licenses.py` – Generates `THIRD_PARTY_LICENSES.txt` from Cargo metadata.
-- `gen_android_icons.py` – Generates cedinia's Android adaptive-icon assets from an SVG logo.
 - `simplify_and_minify_svg.py` – Minifies SVG icons via Inkscape.
 - `pack_all_backends.sh` / `.ps1` – Bundles an all-backends krokiet binary with per-backend
   launcher scripts into a release zip.
@@ -335,7 +306,6 @@ All user-visible strings use [Fluent](https://projectfluent.org/) (`.ftl` files)
 | Project      | Macro  | File pattern                                |
 |--------------|--------|---------------------------------------------|
 | krokiet      | `flk!` | `krokiet/i18n/<lang>/krokiet.ftl`           |
-| cedinia      | `flc!` | `cedinia/i18n/<lang>/cedinia.ftl`           |
 | czkawka_core | `flc!` | `czkawka_core/i18n/<lang>/czkawka_core.ftl` |
 
 English is the source/fallback language. All other locales are AI-translated and then validated.
@@ -393,8 +363,6 @@ just validate_translations [--fix]
 just sync-zh-cn           # fork: fill and validate Krokiet zh-CN gaps
 just pack_translations    # create i18n_translations.zip for Crowdin
 just unpack_translations <path>
-just android              # build + install + launch on device
-just androidr             # release variant
 ```
 
 ---
@@ -402,7 +370,7 @@ just androidr             # release variant
 ## Upstream sync (fork maintenance)
 
 The fork's sole development and publication branch, `master`, periodically merges `upstream/master` (`git remote add upstream https://github.com/qarmin/czkawka.git`). All other fork branches were consolidated and retired on 2026-10-30; keep routine maintenance on `master` and preserve the external recovery archive.
-Always preserve the deletion of `czkawka_gui`. Keep fork-only user experience in Krokiet; shared core changes are limited to Krokiet's required scanning capabilities and cache compatibility. Similar Images keeps upstream's constructor defaults plus Krokiet's explicit `with_size_filters` configuration and `hash_size: u16` up to 8192.
+Preserve the removal of `czkawka_gui`, `cedinia` and Android packaging when merging upstream. Krokiet is the only GUI. Keep fork-only user experience in Krokiet; shared core changes are limited to Krokiet's required scanning capabilities and cache compatibility. Similar Images keeps upstream's constructor defaults plus Krokiet's explicit `with_size_filters` configuration and `hash_size: u16` up to 8192.
 After merging: `just fix`, `just clip`, `cargo test -p krokiet -p czkawka_core`, update `README.md` and the “Fork Modifications” section in `Changelog.md`.
 
 ---
@@ -412,14 +380,14 @@ After merging: `just fix`, `just clip`, `cargo test -p krokiet -p czkawka_core`,
 Latest stable dependencies are a maintained fork feature. During dependency maintenance and
 upstream synchronization, run `just upgrade-check`, verify published versions against primary
 sources, and upgrade to the latest stable releases, including major versions. Adapt callers and
-tests rather than freezing old versions merely to avoid migration. Check Rust, Android build
-tools, GitHub Actions and container bases as well as workspace and standalone Cargo manifests.
+tests rather than freezing old versions merely to avoid migration. Check Rust,
+GitHub Actions and container bases as well as workspace and standalone Cargo manifests.
 Do not introduce prereleases unless the user specifically requests them.
 
 Follow [DEPENDENCIES.md](DEPENDENCIES.md) for the update procedure and current exceptions.
 Every exception needs a concrete compatibility or safety reason and an exit condition; review
 it again on each pass. Keep Slint runtime/build versions synchronized and fontique compatible.
-Preserve cache bytes, optional decoders, Krokiet-only features, GTK deletion and hash sizes up to
+Preserve cache bytes, optional decoders, Krokiet-only features, the desktop-only scope and hash sizes up to
 8192. Do not disable features to make an upgrade compile.
 
 Python maintenance uses `misc/pyproject.toml` with `requires-python = ">=3.15"`, no upper
@@ -439,7 +407,6 @@ Do not monitor CI, add background monitors, or replace release binaries without 
 ## Known Defects / Limitations (this fork)
 
 - **GTK frontend removed** – `czkawka_gui` source, builds, packaging, translations, and launchers are intentionally absent from this fork. Future upstream merges must preserve the deletion.
-- **Cedinia is experimental** – the Android frontend lacks video tools (ffmpeg unavailable on Android) and has no stable release.
 - **Non-English translations are AI-generated** – only the English `.ftl` files are hand-edited; all other locales are machine-translated via Crowdin and may contain errors or missing entries.
 - **Cache incompatibility on upgrade** – the broken-files cache format changed (file type no longer stored); existing cache files are silently regenerated on first run after upgrade, causing a slower first scan.
 - **Prehash cache invalidated on upgrade** – the prehash algorithm was updated; all prehash cache entries are invalid after upgrading and will be recomputed.

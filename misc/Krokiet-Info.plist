@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>Krokiet</string>
+	<key>CFBundleExecutable</key>
+	<string>krokiet</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
+	<key>CFBundleIdentifier</key>
+	<string>io.github.qarmin.krokiet</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>Krokiet</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>12.0.2</string>
+	<key>CFBundleVersion</key>
+	<string>1.8</string>
+	<key>KrokietSourceCommit</key>
+	<string>unknown</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.utilities</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>11.0</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>Krokiet scans the folders you select for duplicates and other unneeded files.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>Krokiet scans the folders you select for duplicates and other unneeded files.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>Krokiet scans the folders you select for duplicates and other unneeded files.</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSNetworkVolumesUsageDescription</key>
+	<string>Krokiet scans the folders you select for duplicates and other unneeded files.</string>
+	<key>NSRemovableVolumesUsageDescription</key>
+	<string>Krokiet scans the folders you select for duplicates and other unneeded files.</string>
+</dict>
+</plist>

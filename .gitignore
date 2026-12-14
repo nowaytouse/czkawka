@@ -49,3 +49,5 @@ test/
 temp/
 .agents
 Krokiet.app/
+
+/.smart-build/

@@ -96,6 +96,17 @@ A and B must be separate, non-nested folders. The grouped-Trash mode needs a wri
 
 In **Similar Images**, select a result and open **Best version assessment**. The comparison view shows the files in the group, their dimensions, byte sizes, local modification dates and available EXIF original dates. A unique largest pixel count identifies a candidate to inspect first. Ties, missing dimensions and missing or conflicting dates are reported. The assessment leaves file contents, timestamps and row selections intact. Embedded dates are evidence about a copy; confirmation of an author's publication date requires a separate source.
 
+### Local macOS app
+
+Install [Smart Build](https://github.com/nowaytouse/smart-build) once per `SmartBuild.lock` revision using the repository toolchain. The local app enables the HEIF, AVIF, LibRaw, FemtoVG WGPU and Vello features alongside the defaults.
+
+```sh
+cargo install --locked --git https://github.com/nowaytouse/smart-build.git --rev "$(cat SmartBuild.lock)" smart-build
+just app --stage
+```
+
+Inspect the signed candidate in `.smart-build/`. Use `just app` to update the repository's Krokiet.app, then `just app --check`. Use `just app --adopt` only for the first migration of a trusted local bundle with matching identity. It retains the previous app.
+
 ### FFmpeg and FFprobe in Krokiet
 
 Video tools check the executable paths set through `CZKAWKA_FFMPEG` and `CZKAWKA_FFPROBE` first, then check the app's PATH. On macOS they also search `/opt/homebrew/bin`, `/usr/local/bin` and `/opt/local/bin`. Krokiet validates the programs and gives the Similar Videos engine access to the selected paths within the app process.

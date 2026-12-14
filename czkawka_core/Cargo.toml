@@ -15,7 +15,7 @@ rayon = "1.12"
 crossbeam-channel = "0.5"
 
 # For stable iteration over hashmaps.
-indexmap = "2.14"
+indexmap = "2.15"
 
 # For saving/loading config files to specific directories
 directories-next = "2.0"
@@ -97,7 +97,7 @@ os_info = { version = "3", default-features = false }
 log = "0.4.35"
 handsome_logger = "0.10"
 fun_time = { version = "0.3", features = ["log"] }
-itertools = "0.15"
+itertools = "0.16"
 static_assertions = "1.1.0"
 
 open = "5.4"

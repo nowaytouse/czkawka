@@ -13,19 +13,46 @@ fn main() {
         println!("cargo:rustc-env=UUSED_RUSTFLAGS={encoded}");
     }
 
-    // Get Git commit hash
-    let git_commit = std::process::Command::new("git")
-        .args(["rev-parse", "HEAD"])
-        .output()
-        .ok()
-        .and_then(|output| {
-            if output.status.success() {
-                String::from_utf8(output.stdout).ok()
+    // Refresh the in-app revision even when only the workspace recipe changed.
+    println!("cargo:rerun-if-changed=build.rs");
+    for name in [
+        "CZKAWKA_OFFICIAL_BUILD",
+        "CARGO_PROFILE_DEV_CODEGEN_BACKEND",
+        "CARGO_PROFILE_RELEASE_CODEGEN_BACKEND",
+    ] {
+        println!("cargo:rerun-if-env-changed={name}");
+    }
+    let git = |args: &[&str]| {
+        let output = std::process::Command::new("git").args(args).output().ok()?;
+        output
+            .status
+            .success()
+            .then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned())
+    };
+    for name in [
+        Some("HEAD".to_owned()),
+        git(&["symbolic-ref", "-q", "HEAD"]),
+        Some("packed-refs".to_owned()),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        if let Some(path) = git(&["rev-parse", "--git-path", &name]) {
+            let path = std::path::PathBuf::from(path);
+            // A commit on a packed branch creates a loose ref without touching HEAD or packed-refs.
+            let watch = if name.starts_with("refs/") {
+                path.ancestors().find(|p| p.exists())
             } else {
-                None
+                path.is_file().then_some(path.as_path())
+            };
+            if let Some(watch) = watch {
+                println!("cargo:rerun-if-changed={}", watch.display());
             }
-        })
-        .map_or_else(|| "<unknown>".to_string(), |s| s.trim().to_string());
+        }
+    }
+
+    // Get Git commit hash
+    let git_commit = git(&["rev-parse", "HEAD"]).unwrap_or_else(|| "<unknown>".to_string());
     println!("cargo:rustc-env=CZKAWKA_GIT_COMMIT={git_commit}");
 
     // Get short Git commit hash
@@ -37,18 +64,8 @@ fn main() {
     println!("cargo:rustc-env=CZKAWKA_GIT_COMMIT_SHORT={git_commit_short}");
 
     // Commit date
-    let git_commit_date = std::process::Command::new("git")
-        .args(["log", "-1", "--format=%cd", "--date=format:%Y-%m-%d"])
-        .output()
-        .ok()
-        .and_then(|output| {
-            if output.status.success() {
-                String::from_utf8(output.stdout).ok()
-            } else {
-                None
-            }
-        })
-        .map_or_else(|| "<unknown>".to_string(), |s| s.trim().to_string());
+    let git_commit_date =
+        git(&["log", "-1", "--format=%cd", "--date=format:%Y-%m-%d"]).unwrap_or_else(|| "<unknown>".to_string());
     println!("cargo:rustc-env=CZKAWKA_GIT_COMMIT_DATE={git_commit_date}");
 
     // Official build flag

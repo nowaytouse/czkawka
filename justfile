@@ -6,6 +6,12 @@ set export := true
 default:
     @just --list
 
+# Build or check the local macOS app using the shared CLI.
+[macos]
+[positional-arguments]
+app *args:
+    smart-build --config SmartBuild.toml "$@"
+
 [group('test')]
 build_all: && fix
     cargo build --release

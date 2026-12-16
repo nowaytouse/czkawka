@@ -1,3 +1,4 @@
+minimum_smart_build = "0.6.0"
 packages = ["krokiet"]
 bins = ["krokiet"]
 features = ["femtovg_wgpu", "vello", "heif", "libavif", "libraw"]
@@ -5,7 +6,7 @@ jobs = 2
 env_inputs = ["CZKAWKA_OFFICIAL_BUILD", "CARGO_PROFILE_RELEASE_CODEGEN_BACKEND", "RUSTFLAGS"]
 target_dir = "target"
 inputs = [
-    "Cargo.toml", "Cargo.lock", "SmartBuild.lock", ".cargo/config.toml", "rust-toolchain.toml",
+    "Cargo.toml", "Cargo.lock", ".cargo/config.toml", "rust-toolchain.toml",
     "krokiet/Cargo.toml", "krokiet/build.rs", "krokiet/src", "krokiet/ui", "krokiet/i18n",
     "krokiet/audio", "krokiet/icons", "czkawka_core/Cargo.toml", "czkawka_core/build.rs",
     "czkawka_core/src", "czkawka_core/i18n", "czkawka_core/i18n.toml", "data", "vendor",

@@ -98,11 +98,25 @@ In **Similar Images**, select a result and open **Best version assessment**. The
 
 ### Local macOS app
 
-Install [Smart Build](https://github.com/nowaytouse/smart-build) once per `SmartBuild.lock` revision using the repository toolchain. The local app enables the HEIF, AVIF, LibRaw, FemtoVG WGPU and Vello features alongside the defaults.
+Install [Smart Build](https://github.com/nowaytouse/smart-build) 0.6.0 or newer for local builds. The local app enables the HEIF, AVIF, LibRaw, FemtoVG WGPU and Vello features alongside the defaults.
 
 ```sh
-cargo install --locked --git https://github.com/nowaytouse/smart-build.git --rev "$(cat SmartBuild.lock)" smart-build
+cargo install --git https://github.com/nowaytouse/smart-build.git smart-build
 just app --stage
+```
+
+For release builds, run this from the repository root in a subshell to isolate the tested tool from your usual command.
+
+```bash
+(
+  set -eu
+  revision=$(cat .github/smart-build-revision)
+  [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
+  export PATH="$PWD/target/release-tools/bin:$PATH"
+  cargo install --locked --git https://github.com/nowaytouse/smart-build.git --rev "$revision" --root "$PWD/target/release-tools" smart-build
+  [[ "$(smart-build --version)" == *"($revision)" ]]
+  just app --stage
+)
 ```
 
 Inspect the signed candidate in `.smart-build/`. Use `just app` to update the repository's Krokiet.app, then `just app --check`. Use `just app --adopt` only for the first migration of a trusted local bundle with matching identity. It retains the previous app.

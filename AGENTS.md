@@ -424,3 +424,7 @@ Findings from auditing fork commits against `upstream/master`:
 - **Image preview [PARTIALLY MITIGATED]** – preview decode/crop runs on a background thread with a generation counter so the UI thread is not blocked and stale loads are dropped. A GPU/backend crash on first preview (if any) may still be upstream/`winit_femtovg`; report upstream if it persists after this change.
 - **Double-click spawns a second instance / second-instance crash [NOT A FORK REGRESSION]** – the double-click handler routes to `open::that(path)` in `connect_row_selection.rs`, which is byte-identical to upstream. No fork code re-execs the krokiet binary. The "second instance" is an OS file-association side effect of opening a result file, not a fork bug.
 - **Environment limitation** – GPU/renderer crashes require a live GUI session to reproduce and capture a backtrace; they cannot be reproduced in a headless CI/agent environment. Root-causing here is static (diff vs upstream) only.
+
+## Commit attribution
+
+When Codex contributes to a change, include `Co-authored-by: Codex <267193182+codex@users.noreply.github.com>` once in the commit trailers. Omit it for changes made without Codex. Preserve existing authors and co-authors.

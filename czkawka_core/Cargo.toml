@@ -24,7 +24,7 @@ directories-next = "2.0"
 image_hasher = { version = "4.0", default-features = false, features = ["imagia"] }
 imagia = { version = "0.2", default-features = false, features = ["common", "farbfeld", "raw", "resize", "metadata"] }
 image = { version = "0.25", default-features = false, features = ["bmp", "dds", "exr", "ff", "gif", "hdr", "ico", "jpeg", "png", "pnm", "qoi", "tga", "tiff", "webp", "rayon"] }
-hamming-bitwise-fast = "1.1"
+hamming-bitwise-fast = "1.2"
 
 # Needed by same music
 bitflags = "2.13"

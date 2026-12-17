@@ -117,6 +117,13 @@ The upstream source code remained available for manual builds at this release. T
 
 ## Fork Modifications (nowaytouse/czkawka)
 
+### Krokiet desktop layout - 2026-12-18
+
+- Restored Krokiet's sidebar, result table and dialog styling for the fork tools. Protected files retain an amber marker. Compact toolbars keep the main actions readable and show tooltips for icon buttons. A star identifies Best version in both toolbars.
+- Split media recovery results into path and status columns. Folder Mirror shows selectable, wrapping paths below the preview. The apply step stays manual.
+- Grouped name matching and mirror options in Organize Files. Kept Best version beside the other comparison controls and clarified which similarity filters use file size.
+- Updated hamming-bitwise-fast to 1.2 and refreshed the workspace lockfile.
+
 ### Krokiet desktop workspace - 2026-12-14
 
 - Retired Cedinia and its Android builds, installers, signing and CI tasks. Krokiet is the sole GUI. The CLI and shared scanning library remain available.

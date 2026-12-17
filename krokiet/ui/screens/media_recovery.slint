@@ -1,4 +1,7 @@
-import { Button, CheckBox, ComboBox, HorizontalBox, LineEdit, ListView, Palette, VerticalBox } from "std-widgets.slint";
+import { Button, CheckBox, ComboBox, LineEdit, ListView, Palette, ScrollView } from "std-widgets.slint";
+import { ActionButton } from "action_buttons.slint";
+import { HintText } from "../components/hint_text.slint";
+import { FontSizes } from "../globals/fonts.slint";
 import { ColorPalette } from "../globals/color_palette.slint";
 import { Translations } from "../globals/translations.slint";
 import { MediaRecoveryState } from "../globals/media_recovery_state.slint";
@@ -11,163 +14,225 @@ export component MediaRecoveryScreen inherits Rectangle {
     forward-focus: mode;
     init => { mode.focus(); }
 
-    VerticalBox {
-        HorizontalBox {
-            Button {
-                text: Translations.compare_back_text;
-                enabled: root.ready;
-                clicked => {
-                    MediaRecoveryState.clear();
-                    MediaRecoveryState.opened = false;
-                }
-            }
-            mode := ComboBox {
-                enabled: root.ready;
-                model: [Translations.recovery_media_text, Translations.recovery_jpeg_text];
-                current-index: root.jpeg ? 1 : 0;
-                selected(value) => {
-                    if root.jpeg != (self.current-index == 1) {
+    private property <bool> compact: root.width < 690px;
+    private property <length> path_width: (max(root.width, 440px) - 60px) * 0.46;
+
+    ScrollView {
+        content-width: max(self.visible-width, 440px);
+        content-height: max(self.visible-height, body.min-height);
+
+        body := VerticalLayout {
+            width: parent.content-width;
+            height: parent.content-height;
+            padding: 8px;
+            spacing: 5px;
+
+            HorizontalLayout {
+                spacing: 5px;
+                ActionButton {
+                    label: Translations.compare_back_text;
+                    icon: @image-url("../../icons/krokiet_compare_back.svg");
+                    compact: root.compact;
+                    enabled: root.ready;
+                    clicked => {
                         MediaRecoveryState.clear();
-                        MediaRecoveryState.jpeg = self.current-index == 1;
+                        MediaRecoveryState.opened = false;
                     }
                 }
+                mode := ComboBox {
+                    enabled: root.ready;
+                    model: [Translations.recovery_media_text, Translations.recovery_jpeg_text];
+                    current-index: root.jpeg ? 1 : 0;
+                    selected(value) => {
+                        if root.jpeg != (self.current-index == 1) {
+                            MediaRecoveryState.clear();
+                            MediaRecoveryState.jpeg = self.current-index == 1;
+                        }
+                    }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                if !root.ready: ActionButton {
+                    label: Translations.stop_text;
+                    icon: @image-url("../../icons/krokiet_stop.svg");
+                    compact: root.compact;
+                    clicked => { MediaRecoveryState.stop(); }
+                }
             }
-            Rectangle { horizontal-stretch: 1; }
-            if !root.ready: Button {
-                text: Translations.stop_text;
-                clicked => { MediaRecoveryState.stop(); }
+            HintText {
+                hint_text: root.jpeg ? Translations.recovery_jpeg_hint_text : Translations.recovery_hint_text;
             }
-        }
-        Text {
-            text: root.jpeg ? Translations.recovery_jpeg_hint_text : Translations.recovery_hint_text;
-            wrap: word-wrap;
-            color: Palette.foreground;
-        }
-        HorizontalBox {
-            Text { text: Translations.recovery_source_text; vertical-alignment: center; }
-            LineEdit { read-only: true; text: MediaRecoveryState.source; horizontal-stretch: 1; }
-            Button {
-                text: Translations.recovery_pick_text;
-                enabled: root.ready;
-                clicked => { MediaRecoveryState.choose(false, false); }
+            HorizontalLayout {
+                spacing: 5px;
+                Text { text: Translations.recovery_source_text; vertical-alignment: center; }
+                LineEdit {
+                    read-only: true;
+                    text: MediaRecoveryState.source;
+                    accessible-label: Translations.recovery_source_text;
+                    horizontal-stretch: 1;
+                    if self.text != "": Tooltip { text: @markdown("\{MediaRecoveryState.source}"); }
+                }
+                ActionButton {
+                    label: Translations.recovery_pick_text;
+                    icon: @image-url("../../icons/krokiet_folder_add.svg");
+                    compact: root.compact;
+                    enabled: root.ready;
+                    clicked => { MediaRecoveryState.choose(false, false); }
+                }
+                ActionButton {
+                    label: Translations.recovery_single_text;
+                    icon: @image-url("../../icons/krokiet_file_add.svg");
+                    compact: root.compact;
+                    enabled: root.ready;
+                    clicked => { MediaRecoveryState.choose(false, true); }
+                }
+                ActionButton {
+                    label: Translations.recovery_scan_text;
+                    icon: @image-url("../../icons/krokiet_search.svg");
+                    compact: root.compact;
+                    enabled: root.ready && MediaRecoveryState.source != "";
+                    clicked => { MediaRecoveryState.scan(); }
+                }
             }
-            Button {
-                text: Translations.recovery_single_text;
-                enabled: root.ready;
-                clicked => { MediaRecoveryState.choose(false, true); }
+            HorizontalLayout {
+                spacing: 5px;
+                if !root.jpeg: ComboBox {
+                    model: [Translations.recovery_everything_text, Translations.recovery_issues_text, Translations.recovery_sidecar_text,
+                        Translations.recovery_hdr_text, Translations.recovery_dynamic_text, Translations.recovery_opacity_text,
+                        Translations.recovery_depth_text, Translations.recovery_layers_text, Translations.recovery_streams_text,
+                        Translations.recovery_other_text];
+                    current-index <=> MediaRecoveryState.category;
+                    enabled: root.ready;
+                    selected(value) => { MediaRecoveryState.filter(self.current-index); }
+                }
+                Button {
+                    text: Translations.recovery_all_text;
+                    enabled: root.ready && MediaRecoveryState.rows.length > 0;
+                    clicked => { MediaRecoveryState.mark_all(true); }
+                }
+                Button {
+                    text: Translations.recovery_none_text;
+                    enabled: root.ready && MediaRecoveryState.selected_count > 0;
+                    clicked => { MediaRecoveryState.mark_all(false); }
+                }
+                Rectangle { horizontal-stretch: 1; }
             }
-            Button {
-                text: Translations.recovery_scan_text;
-                enabled: root.ready && MediaRecoveryState.source != "";
-                clicked => { MediaRecoveryState.scan(); }
-            }
-        }
-        HorizontalBox {
-            ComboBox {
-                model: [Translations.recovery_everything_text, Translations.recovery_issues_text, Translations.recovery_sidecar_text,
-                    Translations.recovery_hdr_text, Translations.recovery_dynamic_text, Translations.recovery_opacity_text,
-                    Translations.recovery_depth_text, Translations.recovery_layers_text, Translations.recovery_streams_text,
-                    Translations.recovery_other_text];
-                current-index <=> MediaRecoveryState.category;
-                enabled: root.ready && !root.jpeg;
-                selected(value) => { MediaRecoveryState.filter(self.current-index); }
-            }
-            Button {
-                text: Translations.recovery_all_text;
-                enabled: root.ready && MediaRecoveryState.rows.length > 0;
-                clicked => { MediaRecoveryState.mark_all(true); }
-            }
-            Button {
-                text: Translations.recovery_none_text;
-                enabled: root.ready && MediaRecoveryState.selected_count > 0;
-                clicked => { MediaRecoveryState.mark_all(false); }
-            }
-            Rectangle { horizontal-stretch: 1; }
-            Text { text: MediaRecoveryState.selection; vertical-alignment: center; }
-        }
-        Rectangle {
-            height: 30px;
-            background: ColorPalette.list_view_header_color;
-            Text {
-                x: 12px;
-                text: Translations.recovery_header_text;
-                vertical-alignment: center;
-                font-weight: 600;
-            }
-        }
-        ListView {
-            vertical-stretch: 1;
-            for row[index] in MediaRecoveryState.rows: Rectangle {
-                height: 58px;
-                background: row.marked ? ColorPalette.list_view_item_selected_color :
-                    (touch.has-hover ? ColorPalette.list_view_item_hovered_color : ColorPalette.list_view_item_color);
+            Rectangle {
+                height: 30px;
+                background: ColorPalette.list_view_header_color;
                 HorizontalLayout {
-                    padding-left: 8px;
-                    padding-right: 10px;
-                    spacing: 8px;
-                    CheckBox {
-                        checked: row.marked;
-                        enabled: root.ready && row.selectable;
-                        toggled => { MediaRecoveryState.mark(index, self.checked); }
+                    spacing: 5px;
+                    Rectangle { width: 30px; }
+                    Rectangle { width: 1px; background: ColorPalette.splitter_line_color; }
+                    Text {
+                        width: root.path_width;
+                        text: Translations.path_text;
+                        vertical-alignment: center;
+                        font-size: FontSizes.normal;
                     }
-                    VerticalLayout {
-                        padding-top: 5px;
-                        padding-bottom: 5px;
-                        Text {
-                            text: row.relative;
-                            overflow: elide;
-                            vertical-alignment: center;
-                        }
-                        Text {
-                            text: row.detail;
-                            color: row.problem ? ColorPalette.error_color : row.completed ? ColorPalette.success_color : ColorPalette.hint_color;
-                            overflow: elide;
-                            vertical-alignment: center;
-                        }
+                    Rectangle { width: 1px; background: ColorPalette.splitter_line_color; }
+                    Text {
+                        text: Translations.recovery_header_text;
+                        vertical-alignment: center;
+                        font-size: FontSizes.normal;
+                        horizontal-stretch: 1;
+                        overflow: elide;
                     }
                 }
-                touch := TouchArea {
-                    enabled: root.ready && row.selectable;
-                    clicked => { MediaRecoveryState.mark(index, !row.marked); }
+            }
+            ListView {
+                min-height: 100px;
+                vertical-stretch: 1;
+                for row[index] in MediaRecoveryState.rows: Rectangle {
+                    height: 30px;
+                    border-radius: 5px;
+                    background: ColorPalette.get_listview_color(row.marked, touch.has-hover);
+                    HorizontalLayout {
+                        padding-left: 5px;
+                        padding-right: 6px;
+                        spacing: 6px;
+                        CheckBox {
+                            width: 30px;
+                            // Direct toggles write checked, so resync when row clicks or filters change the model.
+                            property <bool> from_model: row.marked;
+                            checked: row.marked;
+                            changed from_model => { self.checked = from_model; }
+                            accessible-label: row.relative;
+                            enabled: root.ready && row.selectable;
+                            toggled => { MediaRecoveryState.mark(index, self.checked); }
+                        }
+                        touch := TouchArea {
+                            enabled: root.ready && row.selectable;
+                            clicked => { MediaRecoveryState.mark(index, !row.marked); }
+                            HorizontalLayout {
+                                spacing: 11px;
+                                Text {
+                                    width: root.path_width;
+                                    text: row.relative;
+                                    font-size: FontSizes.normal;
+                                    overflow: elide;
+                                    vertical-alignment: center;
+                                }
+                                Text {
+                                    text: row.detail;
+                                    color: row.problem ? ColorPalette.error_color : row.completed ? ColorPalette.success_color : Palette.foreground;
+                                    font-size: FontSizes.normal;
+                                    overflow: elide;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                }
+                            }
+                        }
+                    }
+                    Tooltip { text: @markdown("\{row.relative}\n\n\{row.detail}"); }
                 }
-                Tooltip { text: @markdown("\{row.relative}\n\n\{row.detail}"); }
             }
-        }
-        Text {
-            text: MediaRecoveryState.status == "" ? Translations.recovery_idle_text : MediaRecoveryState.status;
-            wrap: word-wrap;
-            font-weight: 600;
-        }
-        if !root.jpeg && root.ready && MediaRecoveryState.rows.length > 0: Text {
-            text: Translations.recovery_select_hint_text;
-            color: ColorPalette.hint_color;
-            wrap: word-wrap;
-        }
-        HorizontalBox {
-            Button {
-                text: Translations.recovery_dest_text;
-                enabled: root.ready;
-                clicked => { MediaRecoveryState.choose(true, false); }
+            Text {
+                text: MediaRecoveryState.status == "" ? Translations.recovery_idle_text : MediaRecoveryState.status;
+                wrap: word-wrap;
+                font-size: FontSizes.normal;
             }
-            LineEdit { read-only: true; text: MediaRecoveryState.destination; horizontal-stretch: 1; }
-        }
-        Text {
-            text: root.moving ? Translations.recovery_danger_text : Translations.recovery_safe_text;
-            color: root.moving ? ColorPalette.warning_color : Palette.foreground;
-            wrap: word-wrap;
-        }
-        HorizontalBox {
-            if !root.jpeg: CheckBox {
-                enabled: root.ready;
-                text: Translations.recovery_moving_text;
-                checked <=> MediaRecoveryState.moving;
+            if !root.jpeg && root.ready && MediaRecoveryState.rows.length > 0: HintText {
+                hint_text: Translations.recovery_select_hint_text;
             }
-            Rectangle { horizontal-stretch: 1; }
-            Button {
-                text: root.jpeg ? Translations.recovery_restore_text : root.moving ? Translations.recovery_move_text : Translations.recovery_copy_text;
-                enabled: root.ready && MediaRecoveryState.destination != "" && MediaRecoveryState.selected_count > 0;
-                primary: true;
-                clicked => { MediaRecoveryState.apply(); }
+            HorizontalLayout {
+                spacing: 5px;
+                ActionButton {
+                    label: Translations.recovery_dest_text;
+                    icon: @image-url("../../icons/krokiet_dir.svg");
+                    compact: root.compact;
+                    enabled: root.ready;
+                    clicked => { MediaRecoveryState.choose(true, false); }
+                }
+                LineEdit {
+                    read-only: true;
+                    text: MediaRecoveryState.destination;
+                    accessible-label: Translations.recovery_dest_text;
+                    horizontal-stretch: 1;
+                    if self.text != "": Tooltip { text: @markdown("\{MediaRecoveryState.destination}"); }
+                }
+            }
+            Text {
+                text: root.moving ? Translations.recovery_danger_text : Translations.recovery_safe_text;
+                font-size: root.moving ? FontSizes.normal : FontSizes.small;
+                color: root.moving ? ColorPalette.warning_color : ColorPalette.hint_color;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                spacing: 5px;
+                if !root.jpeg: CheckBox {
+                    enabled: root.ready;
+                    text: Translations.recovery_moving_text;
+                    checked <=> MediaRecoveryState.moving;
+                }
+                Rectangle { horizontal-stretch: 1; }
+                Text { text: MediaRecoveryState.selection; vertical-alignment: center; }
+                Button {
+                    text: root.jpeg ? Translations.recovery_restore_text : root.moving ? Translations.recovery_move_text : Translations.recovery_copy_text;
+                    enabled: root.ready && MediaRecoveryState.destination != "" && MediaRecoveryState.selected_count > 0;
+                    height: 34px;
+                    primary: true;
+                    clicked => { MediaRecoveryState.apply(); }
+                }
             }
         }
     }

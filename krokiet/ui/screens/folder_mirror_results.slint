@@ -1,9 +1,15 @@
 import { TextEdit } from "std-widgets.slint";
 import { SelectableTableView } from "../components/selectable_tree_view.slint";
 import { FolderMirrorState } from "../globals/folder_mirror_state.slint";
+import { FontSizes } from "../globals/fonts.slint";
 import { Translations } from "../globals/translations.slint";
 
 export component FolderMirrorResults inherits VerticalLayout {
+    private property <length> hash_width: FolderMirrorState.show_hashes ? clamp(root.width * 0.2, 100px, 215px) : 0px;
+    private property <length> action_width: FolderMirrorState.exact_replica ? 175px : 145px;
+    private property <length> path_width: max(135px, (root.width - action_width - hash_width - 40px) / 2);
+    spacing: 5px;
+
     table := SelectableTableView {
         visible: root.visible;
         inspect_only: true;
@@ -17,7 +23,7 @@ export component FolderMirrorResults inherits VerticalLayout {
             Translations.folder_mirror_source_column_text,
             Translations.folder_mirror_destination_column_text,
         ];
-        column_sizes: [145px, max(240px, (root.width - 185px) / 2), max(240px, (root.width - 185px) / 2), FolderMirrorState.show_hashes ? 215px : 0px];
+        column_sizes: [root.action_width, root.path_width, root.path_width, root.hash_width];
         values: FolderMirrorState.preview_rows;
         sort_available: !FolderMirrorState.busy;
         vertical-stretch: 1;
@@ -27,7 +33,8 @@ export component FolderMirrorResults inherits VerticalLayout {
     }
 
     if table.last_selected_idx >= 0 && table.last_selected_idx < table.values.length: TextEdit {
-        height: 82px;
+        height: min(root.height / 3, FolderMirrorState.show_hashes ? 110px : 88px);
+        font-size: FontSizes.normal;
         read-only: true;
         wrap: TextWrap.char-wrap;
         text: Translations.folder_mirror_source_column_text + "  " + table.values[table.last_selected_idx].val_str[4] + "\n"

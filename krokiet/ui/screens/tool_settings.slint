@@ -182,12 +182,17 @@ export component ToolSettings inherits ScrollView {
 
             if !Settings.similar_images_exact_pixels: HorizontalLayout {
                 spacing: 5px;
+                vertical-stretch: 0;
                 Text {
                     text: Translations.subsettings_images_max_difference_text + " (0-" + Settings.similar_images_sub_max_similarity + ")";
                     vertical-alignment: center;
                     font-size: FontSizes.normal;
+                    horizontal-stretch: 1;
+                    wrap: word-wrap;
                 }
                 SpinBox {
+                    accessible-label: Translations.subsettings_images_max_difference_text;
+                    horizontal-stretch: 0;
                     minimum: 0;
                     maximum: Settings.similar_images_sub_max_similarity;
                     value <=> Settings.similar_images_sub_current_similarity;
@@ -217,13 +222,9 @@ export component ToolSettings inherits ScrollView {
                 }
             }
 
-            HintText {
+            if Settings.similar_images_sub_only_same_size: HintText {
+                width: root.hint_width;
                 hint_text: Translations.subsettings_images_only_same_size_hint_text;
-                visible: Settings.similar_images_sub_only_same_size;
-            }
-
-            Rectangle {
-                height: 4px;
             }
 
             CheckBoxWrapper {
@@ -241,7 +242,7 @@ export component ToolSettings inherits ScrollView {
                 step: 0.01;
                 text: Translations.subsettings_images_max_size_ratio_text;
                 end_text: (round(Settings.similar_images_sub_size_ratio * 100) / 100) + "x";
-                max_end_text: round(Settings.similar_images_sub_size_ratio_max) + "x";
+                max_end_text: round(Settings.similar_images_sub_size_ratio_max) + ".00x";
                 maximum <=> Settings.similar_images_sub_size_ratio_max;
                 minimum <=> Settings.similar_images_sub_size_ratio_min;
                 value <=> Settings.similar_images_sub_size_ratio;
@@ -285,28 +286,10 @@ export component ToolSettings inherits ScrollView {
             spacing: 5px;
             padding: 10px;
 
-            CheckBoxWrapper {
-                text: Translations.folder_mirror_hash_matching_text;
-                checked <=> Settings.organize_content_matching;
-                height: 25px;
-            }
-            CheckBoxWrapper {
-                text: Translations.organize_grouped_trash_text;
-                checked <=> Settings.organize_grouped_trash;
-                height: 25px;
-            }
-
-            CheckBoxWrapper {
-                text: Translations.settings_duplicate_image_preview_text;
-                checked <=> Settings.duplicate_image_preview;
-                height: 25px;
-            }
-
-            Text {
-                text: Translations.subsettings_duplicates_exact_name_hint_text;
-                wrap: word-wrap;
-                font-size: FontSizes.normal;
-                vertical-stretch: 0;
+            OptionsGroupHeader {
+                title: Translations.organize_scan_names_text;
+                hint: Translations.subsettings_duplicates_exact_name_hint_text;
+                hint_width: root.hint_width;
             }
 
             TextComponent {
@@ -314,11 +297,33 @@ export component ToolSettings inherits ScrollView {
                 model <=> Settings.allowed_extensions;
             }
 
-            Text {
-                text: Translations.subsettings_duplicates_exact_name_warning_text;
-                wrap: word-wrap;
-                font-size: FontSizes.normal;
-                vertical-stretch: 0;
+            CheckBoxWrapper {
+                text: Translations.settings_duplicate_image_preview_text;
+                checked <=> Settings.duplicate_image_preview;
+            }
+
+            HintText {
+                width: root.hint_width;
+                hint_text: Translations.subsettings_duplicates_exact_name_warning_text;
+            }
+
+            Rectangle {
+                height: 6px;
+            }
+
+            LabelText {
+                label_text: Translations.folder_mirror_title_text;
+                font-weight: FontSizes.bold_light;
+            }
+
+            CheckBoxWrapper {
+                text: Translations.folder_mirror_hash_matching_text;
+                checked <=> Settings.organize_content_matching;
+            }
+
+            CheckBoxWrapper {
+                text: Translations.organize_grouped_trash_text;
+                checked <=> Settings.organize_grouped_trash;
             }
 
             Rectangle { }
@@ -425,7 +430,10 @@ export component ToolSettings inherits ScrollView {
                         checked <=> Settings.similar_videos_crop_detect;
                     }
                 }
+            }
 
+            if !Settings.similar_videos_audio_check_content: VerticalLayout {
+                spacing: 5px;
                 Rectangle {
                     height: 6px;
                 }
@@ -436,14 +444,14 @@ export component ToolSettings inherits ScrollView {
                     hint_width: root.hint_width;
                 }
 
-                if Settings.similar_videos_visual_preset_index == 0: VerticalLayout {
+                if !Settings.similar_videos_exact_packets && Settings.similar_videos_visual_preset_index == 0: VerticalLayout {
                     spacing: 5px;
 
                     SliderWrapper {
                         step: 0.01;
                         text: Translations.subsettings_videos_max_difference_text;
                         end_text: "(" + (round(Settings.similar_videos_sub_current_similarity * 100) / 100) + "/" + round(Settings.similar_videos_sub_max_similarity) + ")";
-                        max_end_text: "(" + round(Settings.similar_videos_sub_max_similarity) + "/" + round(Settings.similar_videos_sub_max_similarity) + ")";
+                        max_end_text: "(" + round(Settings.similar_videos_sub_max_similarity) + ".00/" + round(Settings.similar_videos_sub_max_similarity) + ")";
                         maximum <=> Settings.similar_videos_sub_max_similarity;
                         value <=> Settings.similar_videos_sub_current_similarity;
                     }
@@ -452,7 +460,7 @@ export component ToolSettings inherits ScrollView {
                         step: 0.1;
                         text: Translations.subsettings_videos_duration_tolerance_pct_text;
                         end_text: "(" + (round(Settings.similar_videos_duration_tolerance_pct * 10) / 10) + "%)";
-                        max_end_text: "(" + round(Settings.similar_videos_duration_tolerance_pct_max) + "%)";
+                        max_end_text: "(" + round(Settings.similar_videos_duration_tolerance_pct_max) + ".0%)";
                         maximum <=> Settings.similar_videos_duration_tolerance_pct_max;
                         minimum <=> Settings.similar_videos_duration_tolerance_pct_min;
                         value <=> Settings.similar_videos_duration_tolerance_pct;
@@ -485,15 +493,10 @@ export component ToolSettings inherits ScrollView {
                     checked <=> Settings.similar_videos_sub_ignore_same_size;
                 }
 
-                CheckBoxWrapper {
+                if !Settings.similar_videos_exact_packets: CheckBoxWrapper {
                     text: Translations.subsettings_videos_ignore_same_resolution_text;
                     checked <=> Settings.similar_videos_sub_ignore_same_resolution;
                 }
-            }
-
-            if Settings.similar_videos_exact_packets: CheckBoxWrapper {
-                text: Translations.subsettings_videos_ignore_same_size_text;
-                checked <=> Settings.similar_videos_sub_ignore_same_size;
             }
 
             if Settings.similar_videos_audio_check_content: VerticalLayout {

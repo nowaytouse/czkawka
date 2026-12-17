@@ -124,6 +124,7 @@ component SelectGridSection inherits VerticalLayout {
             Translations.settings_select_group_date_text,
             Translations.settings_select_group_resolution_text,
             Translations.settings_select_group_path_text,
+            Translations.tool_similar_images_text,
         ];
     }
     m_single := MaxTextMeasure {
@@ -206,10 +207,20 @@ component SelectGridSection inherits VerticalLayout {
         changed => { Callabler.update_select_buttons(); }
     }
 
-    CheckBoxComponent {
-        model <=> Settings.select_show_except_highest_quality;
-        name: Translations.settings_select_label_except_highest_quality_text;
-        toggled => { Callabler.update_select_buttons(); }
+    HorizontalLayout {
+        height: SettingsSize.item_height;
+        spacing: 30px;
+        Text {
+            text: Translations.tool_similar_images_text;
+            width: root.w_label;
+            vertical-alignment: TextVerticalAlignment.center;
+            font-size: FontSizes.normal;
+        }
+        CheckBoxComponent {
+            model <=> Settings.select_show_except_highest_quality;
+            name: Translations.settings_select_label_except_highest_quality_text;
+            toggled => { Callabler.update_select_buttons(); }
+        }
     }
 }
 
@@ -403,6 +414,7 @@ component Languages inherits HorizontalLayout {
 
 export component SettingsList inherits VerticalLayout {
     callback show_clean_cache_popup();
+    private property <int> tool_columns: clamp(floor((root.width - SettingsSize.scrollbar_gap) / 170px), 1, 4);
 
     preferred-height: 300px;
     preferred-width: 400px;
@@ -619,8 +631,8 @@ export component SettingsList inherits VerticalLayout {
             GridLayout {
                 spacing: 2px;
                 for tool[idx] in Settings.tools_visibility: CheckBox {
-                    row: floor(idx / 4);
-                    col: mod(idx, 4);
+                    row: floor(idx / root.tool_columns);
+                    col: mod(idx, root.tool_columns);
                     height: SettingsSize.item_height;
                     text: tool.name;
                     checked: tool.visible;
@@ -629,18 +641,6 @@ export component SettingsList inherits VerticalLayout {
                         Callabler.tool_visibility_toggled(idx, self.checked);
                     }
                 }
-            }
-
-            HeaderText {
-                text <=> Translations.tool_exact_filenames_text;
-            }
-            CheckBoxComponent {
-                name <=> Translations.folder_mirror_hash_matching_text;
-                model <=> Settings.organize_content_matching;
-            }
-            CheckBoxComponent {
-                name <=> Translations.organize_grouped_trash_text;
-                model <=> Settings.organize_grouped_trash;
             }
 
             HeaderText {
@@ -668,6 +668,19 @@ export component SettingsList inherits VerticalLayout {
                 model <=> Settings.duplicate_minimal_prehash_cache_size;
             }
 
+            HeaderText {
+                text: Translations.tool_exact_filenames_text + " / " + Translations.folder_mirror_title_text;
+            }
+
+            CheckBoxComponent {
+                name <=> Translations.folder_mirror_hash_matching_text;
+                model <=> Settings.organize_content_matching;
+            }
+
+            CheckBoxComponent {
+                name <=> Translations.organize_grouped_trash_text;
+                model <=> Settings.organize_grouped_trash;
+            }
 
             HeaderText {
                 text <=> Translations.settings_similar_images_tool_text;
@@ -789,15 +802,8 @@ export component SettingsList inherits VerticalLayout {
                 text: Translations.protection_header + " (" + GuiState.protected_files_count + ")";
             }
 
-            HorizontalLayout {
-                spacing: 5px;
-                Text {
-                    text: Translations.protection_hint;
-                    vertical-alignment: TextVerticalAlignment.center;
-                    font-size: FontSizes.small;
-                    color: ColorPalette.hint_color;
-                    wrap: TextWrap.word-wrap;
-                }
+            HintText {
+                hint_text: Translations.protection_hint;
             }
 
             Button {

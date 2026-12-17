@@ -126,10 +126,6 @@ export component MainWindow inherits Window {
                 horizontal-stretch: 1.0;
                 min_width: 300px;
                 content_area := Rectangle {
-                    border-radius: 10px;
-                    border-width: 1px;
-                    border-color: Palette.border;
-                    background: Palette.background;
                     vertical-stretch: 1.0;
                     property <bool> preview_shown: !root.mirror_results_visible && GuiState.preview_visible && GuiState.is_tool_tab_active;
                     property <length> splitter_width: 10px;

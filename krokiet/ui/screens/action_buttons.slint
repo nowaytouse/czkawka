@@ -1,4 +1,4 @@
-import { Button } from "std-widgets.slint";
+import { Button, ScrollView } from "std-widgets.slint";
 import { ActiveTab, BottomPanelVisibility, PopupRequest, SingleMainListModel } from "../globals/common.slint";
 import { GuiState } from "../globals/gui_state.slint";
 import { Translations } from "../globals/translations.slint";
@@ -22,7 +22,25 @@ export component VisibilityButton inherits Button {
     }
 }
 
-export component ActionButtons inherits HorizontalLayout {
+export component ActionButton inherits Button {
+    in property <string> label;
+    in property <bool> compact;
+    private property <bool> icon_only: Settings.show_only_icons || compact;
+    height: 34px;
+    text: icon_only ? "" : label;
+    accessible-label: label;
+    colorize-icon: true;
+    if icon_only: Tooltip { text: @markdown("\{root.label}"); }
+    states [
+        small when icon_only: {
+            min-width: 34px;
+            max-width: 34px;
+            icon-size: 16px;
+        }
+    ]
+}
+
+export component ActionButtons inherits ScrollView {
     callback scan_stopping;
     callback scan_starting(ActiveTab);
     callback show_select_popup(length, length);
@@ -92,296 +110,289 @@ export component ActionButtons inherits HorizontalLayout {
         (active_tab == ActiveTab.VideoOptimizer && video_optimizer_model.length > 0)
     );
 
-    height: 34px;
-    spacing: 6px;
+    // Keep the four Organize Files actions discoverable before compacting to icons.
+    private property <bool> organizing: active_tab == ActiveTab.ExactFilenames && !mirror_results_visible;
+    private property <bool> compact_results: root.width < (organizing ? 1500px : 1250px);
+    private property <bool> compact_tools: root.width < 660px;
+    private property <bool> text_tools: organizing && root.width < 990px && !compact_tools && !Settings.show_only_icons;
+    private property <image> no_icon;
+    // Reserve space for the result icons, panel toggles, spacing and button padding.
+    private property <bool> compact_secondary: root.compact_tools || root.width < tool_labels.preferred-width + 500px;
+    tool_labels := Text {
+        visible: false;
+        text: Translations.organize_scan_names_text + Translations.folder_mirror_title_text
+            + Translations.recovery_title_text + Translations.privacy_title_text;
+    }
 
-    if (!scanning && !processing && lists_enabled): scan_button :=  Button {
-        height: parent.height;
-        enabled: !scanning && !processing && lists_enabled;
-        text: Settings.show_only_icons ? "" : (active_tab == ActiveTab.ExactFilenames ? Translations.organize_scan_names_text : Translations.scan_button_text);
-        if Settings.show_only_icons && active_tab == ActiveTab.ExactFilenames: Tooltip { text: @markdown("\{Translations.organize_scan_names_text}"); }
-        icon: @image-url("../../icons/krokiet_search.svg");
-        colorize-icon: true;
-        clicked => {
-            root.scanning = true;
-            root.scan_starting(GuiState.active_tab);
+    vertical-scrollbar-policy: always-off;
+    height: row.preferred-width > root.width ? 48px : 34px;
+    content-height: 34px;
+    content-width: max(root.width, row.preferred-width);
+    changed active_tab => { self.content-x = 0px; }
+
+    row := HorizontalLayout {
+        width: root.content-width;
+        height: 34px;
+        spacing: root.compact_results ? 3px : 6px;
+
+        if (!scanning && !processing && lists_enabled): scan_button := ActionButton {
+            enabled: !scanning && !processing && lists_enabled;
+            compact: root.compact_tools;
+            label: (active_tab == ActiveTab.ExactFilenames ? Translations.organize_scan_names_text : Translations.scan_button_text);
+            icon: root.text_tools ? root.no_icon : @image-url("../../icons/krokiet_search.svg");
+            clicked => {
+                root.scanning = true;
+                root.scan_starting(GuiState.active_tab);
+            }
         }
-    }
 
-    if (scanning || processing) && !FolderMirrorState.busy: stop_button := Button {
-        height: parent.height;
-        enabled: (scanning || processing) && !stop_requested && root.lists_enabled;
-        text: self.visible && Settings.show_only_icons ? "" : Translations.stop_button_text;
-        icon: @image-url("../../icons/krokiet_stop.svg");
-        colorize-icon: true;
-        clicked => {
-            root.scan_stopping();
-            root.stop_requested = true;
+        if (scanning || processing) && !FolderMirrorState.busy: stop_button := ActionButton {
+            enabled: (scanning || processing) && !stop_requested && root.lists_enabled;
+            compact: root.compact_tools;
+            label: Translations.stop_button_text;
+            icon: @image-url("../../icons/krokiet_stop.svg");
+            clicked => {
+                root.scan_stopping();
+                root.stop_requested = true;
+            }
         }
-    }
 
-    Rectangle {
-        max-width: 6px;
-    }
-
-    if lists_enabled && GuiState.active_tab == ActiveTab.SimilarImages && results_available: Button {
-        height: parent.height;
-        enabled: base_buttons_may_be_available;
-        text: Settings.show_only_icons ? "" : Translations.best_version_button_text;
-        icon: @image-url("../../icons/krokiet_info.svg");
-        colorize-icon: true;
-        if Settings.show_only_icons: Tooltip { text: @markdown("\{Translations.best_version_button_text}"); }
-        clicked => {
-            GuiState.compare_assessment_visible = true;
-            Callabler.compare_open();
+        if lists_enabled && GuiState.active_tab == ActiveTab.SimilarImages && results_available: ActionButton {
+            enabled: base_buttons_may_be_available;
+            compact: root.compact_tools;
+            label: Translations.best_version_button_text;
+            icon: @image-url("../../icons/krokiet_best_version.svg");
+            clicked => {
+                GuiState.compare_assessment_visible = true;
+                Callabler.compare_open();
+            }
         }
-    }
 
-    if active_tab == ActiveTab.ExactFilenames: mirror_button := Button {
-        height: parent.height;
-        enabled: !scanning && !processing && !FolderMirrorState.busy;
-        text: Settings.show_only_icons ? "" : Translations.folder_mirror_title_text;
-        icon: @image-url("../../icons/krokiet_folder_header.svg");
-        colorize-icon: true;
-        if Settings.show_only_icons: Tooltip { text: @markdown("\{Translations.folder_mirror_title_text}"); }
-        clicked => { root.show_folder_mirror_popup(); }
-    }
-
-    if MediaRecoveryState.supported && active_tab == ActiveTab.ExactFilenames && !root.mirror_results_visible: Button {
-        height: parent.height;
-        enabled: !scanning && !processing && !GuiState.file_dialog_open && !FolderMirrorState.busy;
-        text: Settings.show_only_icons ? "" : Translations.recovery_title_text;
-        icon: @image-url("../../icons/krokiet_type_image.svg");
-        colorize-icon: true;
-        if Settings.show_only_icons: Tooltip { text: @markdown("\{Translations.recovery_title_text}"); }
-        clicked => { MediaRecoveryState.opened = true; }
-    }
-
-    if GuiState.privacy_available && active_tab == ActiveTab.ExactFilenames && !root.mirror_results_visible: Button {
-        height: parent.height;
-        enabled: !scanning && !processing && !GuiState.file_dialog_open;
-        text: Settings.show_only_icons ? "" : Translations.privacy_title_text;
-        icon: @image-url("../../icons/krokiet_rename.svg");
-        colorize-icon: true;
-        if Settings.show_only_icons: Tooltip { text: @markdown("\{Translations.privacy_title_text}"); }
-        clicked => { root.show_filename_privacy_popup(); }
-    }
-
-    if root.mirror_results_visible: Button {
-        height: parent.height;
-        enabled: !FolderMirrorState.busy && !root.processing && FolderMirrorState.can_apply;
-        primary: true;
-        text: Translations.folder_mirror_apply_text;
-        clicked => { FolderMirrorState.apply(); }
-    }
-
-    if root.mirror_results_visible: Button {
-        height: parent.height;
-        enabled: !FolderMirrorState.busy && !root.processing;
-        text: Settings.show_only_icons ? "" : Translations.compare_back_text;
-        icon: @image-url("../../icons/krokiet_compare_back.svg");
-        colorize-icon: true;
-        if Settings.show_only_icons: Tooltip { text: @markdown("\{Translations.compare_back_text}"); }
-        clicked => { FolderMirrorState.leave_results(); }
-    }
-
-    select_button := Button {
-        visible: lists_enabled;
-        height: parent.height;
-        enabled: base_buttons_may_be_available && self.visible;
-        text: self.visible && Settings.show_only_icons ? "" : Translations.select_button_text;
-        icon: @image-url("../../icons/krokiet_select.svg");
-        colorize-icon: true;
-        clicked => {
-            show_select_popup(self.x + self.width / 2, self.y + parent.y);
+        if active_tab == ActiveTab.ExactFilenames: mirror_button := ActionButton {
+            enabled: !scanning && !processing && !FolderMirrorState.busy;
+            compact: root.compact_tools;
+            label: Translations.folder_mirror_title_text;
+            icon: root.text_tools ? root.no_icon : @image-url("../../icons/krokiet_folder_header.svg");
+            clicked => { root.show_folder_mirror_popup(); }
         }
-    }
 
-    move_button := Button {
-        visible: lists_enabled;
-        height: parent.height;
-        enabled: base_buttons_may_be_available && self.visible && checked_anything;
-        text: self.visible && Settings.show_only_icons ? "" : Translations.move_button_text;
-        icon: @image-url("../../icons/krokiet_move.svg");
-        colorize-icon: true;
-        clicked => {
-            show_action_popup(PopupRequest.Move);
+        if MediaRecoveryState.supported && active_tab == ActiveTab.ExactFilenames && !root.mirror_results_visible: ActionButton {
+            enabled: !scanning && !processing && !GuiState.file_dialog_open && !FolderMirrorState.busy;
+            compact: root.compact_secondary;
+            label: Translations.recovery_title_text;
+            icon: root.text_tools && !root.compact_secondary ? root.no_icon : @image-url("../../icons/krokiet_type_image.svg");
+            clicked => { MediaRecoveryState.opened = true; }
         }
-    }
 
-    delete_button := Button {
-        visible: lists_enabled;
-        height: parent.height;
-        enabled: base_buttons_may_be_available && self.visible && checked_anything;
-        text: self.visible && Settings.show_only_icons ? "" : Translations.delete_button_text;
-        icon: @image-url("../../icons/krokiet_delete.svg");
-        colorize-icon: true;
-        clicked => {
-            show_action_popup(PopupRequest.Delete);
+        if GuiState.privacy_available && active_tab == ActiveTab.ExactFilenames && !root.mirror_results_visible: ActionButton {
+            enabled: !scanning && !processing && !GuiState.file_dialog_open;
+            compact: root.compact_secondary;
+            label: Translations.privacy_title_text;
+            icon: root.text_tools && !root.compact_secondary ? root.no_icon : @image-url("../../icons/krokiet_rename.svg");
+            clicked => { root.show_filename_privacy_popup(); }
         }
-    }
 
-    trash_button := Button {
-        visible: lists_enabled;
-        height: parent.height;
-        enabled: base_buttons_may_be_available && self.visible && checked_anything;
-        text: self.visible && Settings.show_only_icons ? "" : Translations.trash_button_text;
-        icon: @image-url("../../icons/krokiet_trash.svg");
-        colorize-icon: true;
-        clicked => {
-            show_action_popup(PopupRequest.Trash);
-        }
-    }
-
-    protect_button := Button {
-        visible: lists_enabled;
-        height: parent.height;
-        enabled: base_buttons_may_be_available && self.visible && checked_anything;
-        text: Translations.protect_action;
-        colorize-icon: true;
-        clicked => {
-            Callabler.protect_selected_items();
-        }
-    }
-
-    unprotect_button := Button {
-        visible: lists_enabled;
-        height: parent.height;
-        // Protected rows can't be checked, so this acts on highlighted (focused) rows.
-        // Enable it whenever any files are protected and results are visible.
-        enabled: base_buttons_may_be_available && self.visible && GuiState.protected_files_count > 0;
-        text: Translations.unprotect_action;
-        colorize-icon: true;
-        clicked => {
-            Callabler.unprotect_selected_items();
-        }
-    }
-
-    save_button := Button {
-        visible: lists_enabled;
-        height: parent.height;
-        enabled: base_buttons_may_be_available && self.visible;
-        text: self.visible && Settings.show_only_icons ? "" : Translations.save_button_text;
-        icon: @image-url("../../icons/krokiet_save.svg");
-        colorize-icon: true;
-        clicked => {
-            show_action_popup(PopupRequest.Save);
-        }
-    }
-
-    sort_button := Button {
-        visible: lists_enabled;
-        height: parent.height;
-        enabled: base_buttons_may_be_available && self.visible;
-        text: self.visible && Settings.show_only_icons ? "" : Translations.sort_button_text;
-        icon: @image-url("../../icons/krokiet_sort.svg");
-        colorize-icon: true;
-        clicked => {
-            show_sort_popup(self.x + self.width / 2, self.y + parent.y);
-        }
-    }
-
-    if lists_enabled && GuiState.active_tab == ActiveTab.BadExtensions: rename_button := Button {
-        height: parent.height;
-        enabled: base_buttons_may_be_available && self.visible && checked_anything;
-        text: self.visible && Settings.show_only_icons ? "" : Translations.rename_button_text;
-        icon: @image-url("../../icons/krokiet_rename.svg");
-        colorize-icon: true;
-        clicked => {
-            show_action_popup(PopupRequest.RenameBadExtension);
-        }
-    }
-
-    if lists_enabled && GuiState.active_tab == ActiveTab.BadNames: rename_button_bad_names := Button {
-        height: parent.height;
-        enabled: base_buttons_may_be_available && self.visible && checked_anything;
-        text: self.visible && Settings.show_only_icons ? "" : Translations.rename_button_text;
-        icon: @image-url("../../icons/krokiet_rename.svg");
-        colorize-icon: true;
-        clicked => {
-            show_action_popup(PopupRequest.RenameBadFileName);
-        }
-    }
-
-    if lists_enabled && GuiState.active_tab == ActiveTab.VideoOptimizer: optimize_button := Button {
-        height: parent.height;
-        enabled: base_buttons_may_be_available && self.visible && checked_anything;
-        text: self.visible && Settings.show_only_icons ? "" : Translations.optimize_button_text;
-        icon: @image-url("../../icons/krokiet_optimize.svg");
-        colorize-icon: true;
-        clicked => {
-            show_action_popup(PopupRequest.OptimizeVideo);
-        }
-    }
-
-    if lists_enabled && GuiState.active_tab == ActiveTab.ExifRemover: clean_button := Button {
-        height: parent.height;
-        enabled: base_buttons_may_be_available && self.visible && checked_anything;
-        text: self.visible && Settings.show_only_icons ? "" : Translations.clean_button_text;
-        icon: @image-url("../../icons/krokiet_clean.svg");
-        colorize-icon: true;
-        clicked => {
-            show_action_popup(PopupRequest.CleanExif);
-        }
-    }
-
-    if lists_enabled && GuiState.active_tab == ActiveTab.SimilarImages && results_available: compare_button := Button {
-        height: parent.height;
-        enabled: base_buttons_may_be_available && self.visible;
-        text: self.visible && Settings.show_only_icons ? "" : Translations.compare_button_text;
-        icon: @image-url("../../icons/krokiet_compare.svg");
-        colorize-icon: true;
-        clicked => {
-            GuiState.compare_assessment_visible = false;
-            Callabler.compare_open();
-        }
-    }
-
-    if lists_enabled && GuiState.tool_with_groups && active_tab != ActiveTab.ExactFilenames: hardlink_button := Button {
-        height: parent.height;
-        enabled: base_buttons_may_be_available && self.visible && checked_anything;
-        text: self.visible && Settings.show_only_icons ? "" : Translations.hardlink_button_text;
-        icon: @image-url("../../icons/krokiet_hardlink.svg");
-        colorize-icon: true;
-        clicked => {
-            show_action_popup(PopupRequest.Hardlink);
-        }
-    }
-
-    if lists_enabled && GuiState.tool_with_groups && active_tab != ActiveTab.ExactFilenames: softlink_button := Button {
-        height: parent.height;
-        enabled: base_buttons_may_be_available && self.visible && checked_anything;
-        text: self.visible && Settings.show_only_icons ? "" : Translations.softlink_button_text;
-        icon: @image-url("../../icons/krokiet_symlink.svg");
-        colorize-icon: true;
-        clicked => {
-            show_action_popup(PopupRequest.Symlink);
-        }
-    }
-
-    Rectangle {
-        horizontal-stretch: 0.5;
-    }
-
-    if !root.mirror_results_visible: HorizontalLayout {
-        padding: 0px;
-        spacing: 2px;
-        VisibilityButton {
+        if root.mirror_results_visible: Button {
             height: parent.height;
-            width: 40px;
-            button_visibility: BottomPanelVisibility.Directories;
-            bottom_panel_visibility <=> bottom_panel_visibility;
-            icon: @image-url("../../icons/krokiet_dir.svg");
-            colorize-icon: true;
+            enabled: !FolderMirrorState.busy && !root.processing && FolderMirrorState.can_apply;
+            primary: true;
+            text: Translations.folder_mirror_apply_text;
+            clicked => { FolderMirrorState.apply(); }
         }
 
-        VisibilityButton {
-            height: parent.height;
-            width: 40px;
-            button_visibility: BottomPanelVisibility.TextErrors;
-            bottom_panel_visibility <=> bottom_panel_visibility;
-            icon: @image-url("../../icons/krokiet_info.svg");
-            colorize-icon: true;
+        if root.mirror_results_visible: ActionButton {
+            enabled: !FolderMirrorState.busy && !root.processing;
+            compact: root.compact_tools;
+            label: Translations.compare_back_text;
+            icon: @image-url("../../icons/krokiet_compare_back.svg");
+            clicked => { FolderMirrorState.leave_results(); }
+        }
+
+        select_button := ActionButton {
+            visible: lists_enabled;
+            enabled: base_buttons_may_be_available && self.visible;
+            compact: root.compact_results;
+            label: Translations.select_button_text;
+            icon: @image-url("../../icons/krokiet_select.svg");
+            clicked => {
+                show_select_popup(self.absolute-position.x + self.width / 2, self.absolute-position.y);
+            }
+        }
+
+        move_button := ActionButton {
+            visible: lists_enabled;
+            enabled: base_buttons_may_be_available && self.visible && checked_anything;
+            compact: root.compact_results;
+            label: Translations.move_button_text;
+            icon: @image-url("../../icons/krokiet_move.svg");
+            clicked => {
+                show_action_popup(PopupRequest.Move);
+            }
+        }
+
+        delete_button := ActionButton {
+            visible: lists_enabled;
+            enabled: base_buttons_may_be_available && self.visible && checked_anything;
+            compact: root.compact_results;
+            label: Translations.delete_button_text;
+            icon: @image-url("../../icons/krokiet_delete.svg");
+            clicked => {
+                show_action_popup(PopupRequest.Delete);
+            }
+        }
+
+        trash_button := ActionButton {
+            visible: lists_enabled;
+            enabled: base_buttons_may_be_available && self.visible && checked_anything;
+            compact: root.compact_results;
+            label: Translations.trash_button_text;
+            icon: @image-url("../../icons/krokiet_trash.svg");
+            clicked => {
+                show_action_popup(PopupRequest.Trash);
+            }
+        }
+
+        protect_button := ActionButton {
+            visible: lists_enabled;
+            enabled: base_buttons_may_be_available && self.visible && checked_anything;
+            compact: root.compact_results;
+            label: Translations.protect_action;
+            icon: @image-url("../../icons/krokiet_protect.svg");
+            clicked => {
+                Callabler.protect_selected_items();
+            }
+        }
+
+        unprotect_button := ActionButton {
+            visible: lists_enabled;
+            // Protected rows can't be checked, so this acts on highlighted (focused) rows.
+            // Enable it whenever any files are protected and results are visible.
+            enabled: base_buttons_may_be_available && self.visible && GuiState.protected_files_count > 0;
+            compact: root.compact_results;
+            label: Translations.unprotect_action;
+            icon: @image-url("../../icons/krokiet_unprotect.svg");
+            clicked => {
+                Callabler.unprotect_selected_items();
+            }
+        }
+
+        save_button := ActionButton {
+            visible: lists_enabled;
+            enabled: base_buttons_may_be_available && self.visible;
+            compact: root.compact_results;
+            label: Translations.save_button_text;
+            icon: @image-url("../../icons/krokiet_save.svg");
+            clicked => {
+                show_action_popup(PopupRequest.Save);
+            }
+        }
+
+        sort_button := ActionButton {
+            visible: lists_enabled;
+            enabled: base_buttons_may_be_available && self.visible;
+            compact: root.compact_results;
+            label: Translations.sort_button_text;
+            icon: @image-url("../../icons/krokiet_sort.svg");
+            clicked => {
+                show_sort_popup(self.absolute-position.x + self.width / 2, self.absolute-position.y);
+            }
+        }
+
+        if lists_enabled && GuiState.active_tab == ActiveTab.BadExtensions: rename_button := ActionButton {
+            enabled: base_buttons_may_be_available && self.visible && checked_anything;
+            compact: root.compact_results;
+            label: Translations.rename_button_text;
+            icon: @image-url("../../icons/krokiet_rename.svg");
+            clicked => {
+                show_action_popup(PopupRequest.RenameBadExtension);
+            }
+        }
+
+        if lists_enabled && GuiState.active_tab == ActiveTab.BadNames: rename_button_bad_names := ActionButton {
+            enabled: base_buttons_may_be_available && self.visible && checked_anything;
+            compact: root.compact_results;
+            label: Translations.rename_button_text;
+            icon: @image-url("../../icons/krokiet_rename.svg");
+            clicked => {
+                show_action_popup(PopupRequest.RenameBadFileName);
+            }
+        }
+
+        if lists_enabled && GuiState.active_tab == ActiveTab.VideoOptimizer: optimize_button := ActionButton {
+            enabled: base_buttons_may_be_available && self.visible && checked_anything;
+            compact: root.compact_results;
+            label: Translations.optimize_button_text;
+            icon: @image-url("../../icons/krokiet_optimize.svg");
+            clicked => {
+                show_action_popup(PopupRequest.OptimizeVideo);
+            }
+        }
+
+        if lists_enabled && GuiState.active_tab == ActiveTab.ExifRemover: clean_button := ActionButton {
+            enabled: base_buttons_may_be_available && self.visible && checked_anything;
+            compact: root.compact_results;
+            label: Translations.clean_button_text;
+            icon: @image-url("../../icons/krokiet_clean.svg");
+            clicked => {
+                show_action_popup(PopupRequest.CleanExif);
+            }
+        }
+
+        if lists_enabled && GuiState.active_tab == ActiveTab.SimilarImages && results_available: compare_button := ActionButton {
+            enabled: base_buttons_may_be_available && self.visible;
+            compact: root.compact_results;
+            label: Translations.compare_button_text;
+            icon: @image-url("../../icons/krokiet_compare.svg");
+            clicked => {
+                GuiState.compare_assessment_visible = false;
+                Callabler.compare_open();
+            }
+        }
+
+        if lists_enabled && GuiState.tool_with_groups && active_tab != ActiveTab.ExactFilenames: hardlink_button := ActionButton {
+            enabled: base_buttons_may_be_available && self.visible && checked_anything;
+            compact: root.compact_results;
+            label: Translations.hardlink_button_text;
+            icon: @image-url("../../icons/krokiet_hardlink.svg");
+            clicked => {
+                show_action_popup(PopupRequest.Hardlink);
+            }
+        }
+
+        if lists_enabled && GuiState.tool_with_groups && active_tab != ActiveTab.ExactFilenames: softlink_button := ActionButton {
+            enabled: base_buttons_may_be_available && self.visible && checked_anything;
+            compact: root.compact_results;
+            label: Translations.softlink_button_text;
+            icon: @image-url("../../icons/krokiet_symlink.svg");
+            clicked => {
+                show_action_popup(PopupRequest.Symlink);
+            }
+        }
+
+        Rectangle {
+            horizontal-stretch: 0.5;
+        }
+
+        if !root.mirror_results_visible: HorizontalLayout {
+            padding: 0px;
+            spacing: 2px;
+            VisibilityButton {
+                height: parent.height;
+                width: 40px;
+                button_visibility: BottomPanelVisibility.Directories;
+                bottom_panel_visibility <=> bottom_panel_visibility;
+                icon: @image-url("../../icons/krokiet_dir.svg");
+                colorize-icon: true;
+            }
+
+            VisibilityButton {
+                height: parent.height;
+                width: 40px;
+                button_visibility: BottomPanelVisibility.TextErrors;
+                bottom_panel_visibility <=> bottom_panel_visibility;
+                icon: @image-url("../../icons/krokiet_info.svg");
+                colorize-icon: true;
+            }
         }
     }
 }

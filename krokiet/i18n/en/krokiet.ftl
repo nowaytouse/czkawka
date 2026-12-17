@@ -552,7 +552,7 @@ popup_custom_hint_int_text = Size [KB] / numeric columns: >= 2048  < 512  = 0  (
 popup_custom_hint_date_text = Date columns: DD-MM-YYYY or YYYY-MM-DD, optional time HH:MM:SS  e.g.  >= 2020-01-01  or  < 31-12-2022 23:59:59
 popup_custom_save_restore_text = Save and restore filter data
 compare_button_text = Compare
-best_version_button_text = Best version assessment
+best_version_button_text = Best version
 best_version_candidate = Candidate to inspect first (unique largest pixel count):
 best_version_ambiguous = No single candidate: pixel counts tie, or at least one image or its dimensions could not be read.
 best_version_limits = Pixel count does not prove quality, completeness, authorship or originality. Similar images may depict different content. Source and public release dates are not verified. Review before making any decision; this assessment does not change selections.
@@ -1092,7 +1092,7 @@ recovery_hdr = HDR and gain maps
 recovery_layers = Layers and spatial media
 recovery_streams = Video and audio features
 recovery_other = Special color
-recovery_header = Relative path and detected features
+recovery_header = Detected features and status
 recovery_source = Source
 recovery_select_hint = Select files to recover. Changing filters clears the selection.
 recovery_gain = Gain map

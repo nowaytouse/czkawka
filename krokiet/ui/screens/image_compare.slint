@@ -1,4 +1,5 @@
 import { Button, ScrollView, Slider, TextEdit } from "std-widgets.slint";
+import { ActionButton } from "action_buttons.slint";
 import { ColorPalette } from "../globals/color_palette.slint";
 import { FontSizes } from "../globals/fonts.slint";
 import { GuiState } from "../globals/gui_state.slint";
@@ -197,104 +198,109 @@ export component ImageCompareOverlay inherits Rectangle {
     VerticalLayout {
         padding: 5px; spacing: 5px;
 
-        HorizontalLayout {
-            height: 32px; spacing: 5px;
+        toolbar := ScrollView {
+            private property <bool> compact_navigation: self.width < 960px;
+            private property <bool> compact_modes: self.width < 760px;
+            height: row.preferred-width > self.width ? 48px : 34px;
+            vertical-scrollbar-policy: always-off;
+            content-width: max(self.width, row.preferred-width);
+            content-height: 34px;
 
-            Button {
-                text: Translations.best_version_button_text;
-                checked: GuiState.compare_assessment_visible;
-                clicked => {
-                    GuiState.compare_assessment_visible = !GuiState.compare_assessment_visible;
-                    if GuiState.compare_assessment_visible { Callabler.compare_assess(); }
+            row := HorizontalLayout {
+                width: toolbar.content-width;
+                height: 34px;
+                spacing: toolbar.compact_modes ? 3px : 5px;
+
+                ActionButton {
+                    icon: @image-url("../../icons/krokiet_compare_prev.svg");
+                    compact: toolbar.compact_navigation;
+                    label: Translations.compare_prev_group_text;
+                    enabled: GuiState.compare_has_prev_group;
+                    clicked => { Callabler.compare_prev_group(); }
                 }
-            }
 
-            Button {
-                icon: @image-url("../../icons/krokiet_compare_prev.svg");
-                colorize-icon: true;
-                text: Translations.compare_prev_group_text;
-                height: parent.height;
-                enabled: GuiState.compare_has_prev_group;
-                clicked => { Callabler.compare_prev_group(); }
-            }
+                Rectangle { horizontal-stretch: 1.0; }
 
-            Rectangle { horizontal-stretch: 1.0; }
-
-            Button {
-                icon: @image-url("../../icons/krokiet_compare_swap.svg");
-                colorize-icon: true;
-                text: Translations.compare_swap_text;
-                height: parent.height;
-                clicked => { Callabler.compare_swap(); }
-            }
-            Button {
-                icon: @image-url("../../icons/krokiet_info.svg");
-                colorize-icon: true;
-                text: Translations.compare_info_text;
-                height: parent.height;
-                checked: info_visible;
-                clicked => { info_visible = !info_visible; }
-            }
-            Button {
-                icon: @image-url("../../icons/krokiet_compare_diff.svg");
-                colorize-icon: true;
-                text: Translations.compare_diff_text;
-                height: parent.height;
-                checked: diff_mode;
-                clicked => {
-                    if !diff_mode { Callabler.compare_compute_diff(); }
-                    diff_mode = !diff_mode;
-                    split_mode = false;
-                    transparent_mode = false;
+                ActionButton {
+                    icon: @image-url("../../icons/krokiet_compare_swap.svg");
+                    compact: toolbar.compact_modes;
+                    label: Translations.compare_swap_text;
+                    clicked => { Callabler.compare_swap(); }
                 }
-            }
-            Button {
-                icon: @image-url("../../icons/krokiet_compare_split.svg");
-                colorize-icon: true;
-                text: Translations.compare_split_text;
-                height: parent.height;
-                checked: split_mode;
-                clicked => {
-                    split_mode = !split_mode;
-                    diff_mode = false;
-                    transparent_mode = false;
+                ActionButton {
+                    icon: @image-url("../../icons/krokiet_info.svg");
+                    compact: toolbar.compact_modes;
+                    label: Translations.compare_info_text;
+                    checked: info_visible;
+                    clicked => { info_visible = !info_visible; }
                 }
-            }
-            Button {
-                icon: @image-url("../../icons/krokiet_compare_overlay.svg");
-                colorize-icon: true;
-                text: Translations.compare_overlay_text;
-                height: parent.height;
-                checked: transparent_mode;
-                clicked => {
-                    transparent_mode = !transparent_mode;
-                    diff_mode = false;
-                    split_mode = false;
+                ActionButton {
+                    icon: @image-url("../../icons/krokiet_compare_diff.svg");
+                    compact: toolbar.compact_modes;
+                    label: Translations.compare_diff_text;
+                    checked: diff_mode;
+                    clicked => {
+                        if !diff_mode { Callabler.compare_compute_diff(); }
+                        diff_mode = !diff_mode;
+                        split_mode = false;
+                        transparent_mode = false;
+                    }
                 }
-            }
-            Button {
-                icon: @image-url("../../icons/krokiet_compare_back.svg");
-                colorize-icon: true;
-                text: Translations.compare_back_text;
-                height: parent.height;
-                clicked => {
-                    GuiState.compare_visible = false;
-                    info_visible = false;
-                    diff_mode = false;
-                    split_mode = false;
-                    transparent_mode = false;
+                ActionButton {
+                    icon: @image-url("../../icons/krokiet_compare_split.svg");
+                    compact: toolbar.compact_modes;
+                    label: Translations.compare_split_text;
+                    checked: split_mode;
+                    clicked => {
+                        split_mode = !split_mode;
+                        diff_mode = false;
+                        transparent_mode = false;
+                    }
                 }
-            }
+                ActionButton {
+                    icon: @image-url("../../icons/krokiet_compare_overlay.svg");
+                    compact: toolbar.compact_modes;
+                    label: Translations.compare_overlay_text;
+                    checked: transparent_mode;
+                    clicked => {
+                        transparent_mode = !transparent_mode;
+                        diff_mode = false;
+                        split_mode = false;
+                    }
+                }
+                Button {
+                    height: parent.height;
+                    icon: @image-url("../../icons/krokiet_best_version.svg");
+                    colorize-icon: true;
+                    text: Translations.best_version_button_text;
+                    checked: GuiState.compare_assessment_visible;
+                    clicked => {
+                        GuiState.compare_assessment_visible = !GuiState.compare_assessment_visible;
+                        if GuiState.compare_assessment_visible { Callabler.compare_assess(); }
+                    }
+                }
+                ActionButton {
+                    icon: @image-url("../../icons/krokiet_compare_back.svg");
+                    compact: toolbar.compact_modes;
+                    label: Translations.compare_back_text;
+                    clicked => {
+                        GuiState.compare_visible = false;
+                        info_visible = false;
+                        diff_mode = false;
+                        split_mode = false;
+                        transparent_mode = false;
+                    }
+                }
 
-            Rectangle { horizontal-stretch: 1.0; }
+                Rectangle { horizontal-stretch: 1.0; }
 
-            Button {
-                icon: @image-url("../../icons/krokiet_compare_next.svg");
-                colorize-icon: true;
-                text: Translations.compare_next_group_text;
-                height: parent.height;
-                enabled: GuiState.compare_has_next_group;
-                clicked => { Callabler.compare_next_group(); }
+                ActionButton {
+                    icon: @image-url("../../icons/krokiet_compare_next.svg");
+                    compact: toolbar.compact_navigation;
+                    label: Translations.compare_next_group_text;
+                    enabled: GuiState.compare_has_next_group;
+                    clicked => { Callabler.compare_next_group(); }
+                }
             }
         }
 
@@ -522,9 +528,12 @@ export component ImageCompareOverlay inherits Rectangle {
         if GuiState.compare_assessment_visible: TextEdit {
             height: min(160px, root.height * 0.23);
             vertical-stretch: 0;
+            accessible-label: Translations.best_version_button_text;
             read-only: true;
-            wrap: TextWrap.char-wrap;
+            font-size: FontSizes.small;
+            wrap: TextWrap.word-wrap;
             text: GuiState.compare_assessment;
+            changed text => { self.content-y = 0px; }
         }
 
         ScrollView {

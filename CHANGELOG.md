@@ -1,3 +1,7 @@
+## Unreleased
+
+- Use the same verified Smart Build revision for local installation and release builds. Refresh Cargo dependencies and the Ubuntu image digest. Reuse the misc Python project for linting and upgrades.
+
 ## Version 12.0.2 - 09.09.2026r
 
 ### Core

@@ -246,8 +246,6 @@ upgrade:
     cargo update --manifest-path misc/test_compilation_speed_size/Cargo.toml --ignore-rust-version
     cargo update --manifest-path e2e/Cargo.toml --ignore-rust-version
     uv lock --project misc --upgrade --prerelease disallow
-    cp misc/pyproject.toml .
-    uv lock --upgrade --prerelease disallow
 
 macos_gui_clippy_features := "krokiet/audio,krokiet/femtovg,krokiet/femtovg_wgpu,krokiet/heif,krokiet/libavif,krokiet/libraw,krokiet/software,krokiet/vello,krokiet/winit_femtovg,krokiet/winit_software,krokiet/xdg_portal_trash"
 
@@ -269,11 +267,8 @@ clip:
 [group('fix')]
 fix:
     grep -rl --null -F --include='*.rs' --include='*.slint' --include='*.md' --include='*.ftl' --exclude='AGENTS.md' --exclude='justfile' --exclude-dir='.git' --exclude-dir='target' -e '─' -e '–' -e '—' -e '…' . | xargs -0 perl -CSD -i -pe 's/[\x{2500}\x{2013}\x{2014}]/-/g; s/\x{2026}\.?/.../g' || true
-    cp misc/pyproject.toml .
-    uv sync
-
-    uv run ruff format --line-length 120 --no-cache
-    uv run mypy misc --strict --cache-dir target/python/mypy
+    uv run --project misc ruff format --config misc/pyproject.toml --line-length 120 --no-cache
+    uv run --project misc mypy misc --config-file misc/pyproject.toml --strict --cache-dir target/python/mypy
     uv run --project misc python -m unittest discover -s misc/ai_translate -p 'test_*.py'
 
     bash misc/run_checks.sh

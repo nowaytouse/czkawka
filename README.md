@@ -101,7 +101,7 @@ In **Similar Images**, select a result and open **Best version assessment**. The
 Install [Smart Build](https://github.com/nowaytouse/smart-build) 0.6.0 or newer for local builds. The local app enables the HEIF, AVIF, LibRaw, FemtoVG WGPU and Vello features alongside the defaults.
 
 ```sh
-cargo install --git https://github.com/nowaytouse/smart-build.git smart-build
+cargo +nightly install --locked --git https://github.com/nowaytouse/smart-build.git --rev "$(cat .github/smart-build-revision)" smart-build
 just app --stage
 ```
 

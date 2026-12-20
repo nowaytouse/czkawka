@@ -121,6 +121,11 @@ The upstream source code remained available for manual builds at this release. T
 
 ## Fork Modifications (nowaytouse/czkawka)
 
+### Media recovery and video safety
+
+- Video Transcode now isolates temporary files, prevents output collisions, and checks stream inventory and MP4 container identity before replacing a source.
+- Krokiet checks JPEG recovery against an independent djxl reconstruction. Missing or incompatible tools leave the original intact and prevent publication.
+
 ### Image decoding
 
 - Updated image_hasher and ImagIA. Kept Farbfeld decoding and thumbnails through the image crate, including 16-bit channels and size checks.

@@ -180,6 +180,9 @@ impl Root {
             }
             staged.file.flush()?;
             staged.file.sync_all()?;
+            if let Operation::Jpeg(jpeg_hash) = operation {
+                verify_official_jpeg(source, jpeg_hash)?;
+            }
             if self.make_stamp(relative, source)? != *expected {
                 return Err(io::Error::other("Source changed during recovery"));
             }
@@ -281,6 +284,37 @@ impl Root {
         }
         Ok((directory, name.ok_or_else(|| io::Error::other("Missing filename"))?))
     }
+}
+
+fn verify_official_jpeg(source: &mut File, expected: blake3::Hash) -> io::Result<()> {
+    source.rewind()?;
+    let mut child = std::process::Command::new("djxl")
+        .args(["-", "-", "--output_format=jpg", "--reconstruct_jpeg"])
+        .stdin(std::process::Stdio::from(source.try_clone()?))
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|error| {
+            io::Error::new(
+                error.kind(),
+                format!("Cannot run djxl for independent JPEG verification: {error}"),
+            )
+        })?;
+    let mut output = child
+        .stdout
+        .take()
+        .ok_or_else(|| io::Error::other("Cannot read djxl output"))?;
+    let mut hash = blake3::Hasher::new();
+    let copied = io::copy(&mut output, &mut hash);
+    drop(output);
+    let status = child.wait()?;
+    copied?;
+    if !status.success() || hash.finalize() != expected {
+        return Err(io::Error::other(
+            "Independent djxl JPEG verification failed; no output was published",
+        ));
+    }
+    Ok(())
 }
 
 fn digest(file: &mut File) -> io::Result<String> {

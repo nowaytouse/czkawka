@@ -1,8 +1,11 @@
 use std::{
     fs,
-    path::Path,
+    path::{Path, PathBuf},
     process::Command,
-    sync::{Arc, atomic::AtomicBool},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use log::{error, warn};
@@ -14,6 +17,7 @@ use crate::{
         video_utils::VideoMetadata,
     },
     flc,
+    helpers::ffprobe::{FfProbe, ffprobe},
     tools::video_optimizer::{HardwareEncoder, VideoTranscodeEntry, VideoTranscodeFixParams},
 };
 
@@ -72,7 +76,9 @@ pub fn process_video(
     original_size: u64,
     params: &VideoTranscodeFixParams,
 ) -> Result<(), String> {
-    let temp_output = Path::new(video_path).with_extension("czkawka_optimized.mp4");
+    let source = Path::new(video_path);
+    let temp_dir = TemporaryDirectory::create(source.parent().unwrap_or_else(|| Path::new(".")))?;
+    let temp_output = temp_dir.0.join("output.mp4");
 
     if let Some(ref cmd) = params.custom_ffmpeg_command {
         run_custom_command(cmd, video_path, &temp_output, stop_flag)?;
@@ -80,7 +86,7 @@ pub fn process_video(
         run_standard_command(params, video_path, &temp_output, stop_flag)?;
     }
 
-    let metadata = fs::metadata(&temp_output).map_err(|e| {
+    let metadata = fs::symlink_metadata(&temp_output).map_err(|e| {
         let _ = fs::remove_file(&temp_output);
         flc!(
             "core_failed_to_get_metadata_of_optimized_file",
@@ -88,6 +94,9 @@ pub fn process_video(
             reason = e.to_string()
         )
     })?;
+    if !metadata.file_type().is_file() {
+        return Err("Output is not a regular file".to_string());
+    }
 
     let new_size = metadata.len();
 
@@ -102,7 +111,27 @@ pub fn process_video(
         ));
     }
 
-    if params.overwrite_original {
+    #[cfg(unix)]
+    {
+        let permissions = fs::metadata(source)
+            .map_err(|e| format!("Cannot read input permissions {}: {e}", source.display()))?
+            .permissions();
+        fs::set_permissions(&temp_output, permissions)
+            .map_err(|e| format!("Cannot preserve permissions on {}: {e}", temp_output.display()))?;
+    }
+
+    if stop_flag.load(Ordering::Relaxed) {
+        return Err(flc!("core_video_processing_stopped_by_user"));
+    }
+    let output_probe = ffprobe(&temp_output).map_err(|e| format!("Cannot verify output container: {e}"))?;
+    if !is_mp4(&output_probe) {
+        return Err("Output is not a verified MP4 container".to_string());
+    }
+    let comparison = compare_output(source, &output_probe);
+    if stop_flag.load(Ordering::Relaxed) {
+        return Err(flc!("core_video_processing_stopped_by_user"));
+    }
+    if params.overwrite_original && comparison.is_ok() {
         fs::rename(&temp_output, video_path).map_err(|e| {
             let _ = fs::remove_file(&temp_output);
             flc!(
@@ -111,8 +140,146 @@ pub fn process_video(
                 reason = e.to_string()
             )
         })?;
+        return Ok(());
     }
 
+    let output = deliver_output(source, &temp_output, stop_flag)?;
+    match comparison {
+        Ok(()) => Ok(()),
+        Err(reason) => Err(format!(
+            "Original preserved; output saved to {}: {reason}",
+            output.display()
+        )),
+    }
+}
+
+struct TemporaryDirectory(PathBuf);
+
+impl TemporaryDirectory {
+    fn create(parent: &Path) -> Result<Self, String> {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        for _ in 0..1000 {
+            let path = parent.join(format!(
+                ".czkawka-video-{}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            ));
+            let mut builder = fs::DirBuilder::new();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::DirBuilderExt;
+                builder.mode(0o700);
+            }
+            match builder.create(&path) {
+                Ok(()) => return Ok(Self(path)),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => (),
+                Err(e) => return Err(format!("Cannot create temporary directory {}: {e}", path.display())),
+            }
+        }
+        Err("Cannot allocate a temporary video directory".to_string())
+    }
+}
+
+impl Drop for TemporaryDirectory {
+    fn drop(&mut self) {
+        if let Err(e) = fs::remove_dir_all(&self.0) {
+            warn!("Cannot remove temporary video directory {}: {e}", self.0.display());
+        }
+    }
+}
+
+fn deliver_output(source: &Path, temp: &Path, stop_flag: &AtomicBool) -> Result<PathBuf, String> {
+    let name = source
+        .file_name()
+        .ok_or_else(|| "Input has no filename".to_string())?
+        .to_string_lossy();
+    for index in 0..10000 {
+        if stop_flag.load(Ordering::Relaxed) {
+            return Err(flc!("core_video_processing_stopped_by_user"));
+        }
+        let suffix = if index == 0 { String::new() } else { format!("_{index}") };
+        let target = source.with_file_name(format!("{name}.czkawka_optimized{suffix}.mp4"));
+        match fs::hard_link(temp, &target) {
+            Ok(()) => return Ok(target),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => (),
+            Err(e) => return Err(format!("Cannot save output {}: {e}", target.display())),
+        }
+    }
+    Err("Cannot find an unused output filename".to_string())
+}
+
+fn is_mp4(probe: &FfProbe) -> bool {
+    probe.format.format_name.split(',').any(|name| name == "mp4")
+        && probe
+            .format
+            .tags
+            .as_ref()
+            .and_then(|tags| tags.major_brand.as_deref())
+            .is_some_and(|brand| {
+                matches!(
+                    brand,
+                    "isom" | "iso2" | "iso3" | "iso4" | "iso5" | "iso6" | "mp41" | "mp42" | "avc1" | "M4V " | "M4A "
+                )
+            })
+}
+
+fn compare_output(source: &Path, converted: &FfProbe) -> Result<(), String> {
+    let original = ffprobe(source).map_err(|e| format!("Cannot verify input streams: {e}"))?;
+    let mut missing = Vec::new();
+    let mut kinds: Vec<_> = original
+        .streams
+        .iter()
+        .map(|s| s.codec_type.as_deref().unwrap_or("unknown"))
+        .collect();
+    kinds.sort_unstable();
+    kinds.dedup();
+    for kind in kinds {
+        let before = original
+            .streams
+            .iter()
+            .filter(|s| s.codec_type.as_deref().unwrap_or("unknown") == kind)
+            .count();
+        let after = converted
+            .streams
+            .iter()
+            .filter(|s| s.codec_type.as_deref().unwrap_or("unknown") == kind)
+            .count();
+        if after < before {
+            missing.push(format!("{kind}: {before} -> {after}"));
+        }
+    }
+    if !missing.is_empty() {
+        return Err(format!("Missing streams ({})", missing.join(", ")));
+    }
+    let mut unmatched: Vec<_> = converted.streams.iter().collect();
+    for stream in &original.streams {
+        let found = unmatched.iter().position(|candidate| {
+            stream.codec_type == candidate.codec_type
+                && (stream.codec_type.as_deref() == Some("video") || stream.codec_name == candidate.codec_name)
+                && stream.tags.as_ref().and_then(|t| t.language.as_ref())
+                    == candidate.tags.as_ref().and_then(|t| t.language.as_ref())
+                && stream.disposition == candidate.disposition
+        });
+        match found {
+            Some(index) => {
+                unmatched.remove(index);
+            }
+            None => {
+                return Err(format!(
+                    "Cannot match input stream {} ({}) in output",
+                    stream.index,
+                    stream.codec_type.as_deref().unwrap_or("unknown")
+                ));
+            }
+        }
+    }
+    if !source.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("mp4"))
+        || !is_mp4(&original)
+        || !is_mp4(converted)
+    {
+        return Err("Input and output are not both verified MP4 containers".to_string());
+    }
     Ok(())
 }
 
@@ -290,3 +457,7 @@ fn run_ffmpeg_command(
         }
     }
 }
+
+#[cfg(test)]
+#[path = "video_converter_tests.rs"]
+mod tests;

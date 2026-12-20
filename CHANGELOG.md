@@ -121,6 +121,10 @@ The upstream source code remained available for manual builds at this release. T
 
 ## Fork Modifications (nowaytouse/czkawka)
 
+### Image decoding
+
+- Updated image_hasher and ImagIA. Kept Farbfeld decoding and thumbnails through the image crate, including 16-bit channels and size checks.
+
 ### Krokiet desktop layout - 2026-12-18
 
 - Restored Krokiet's sidebar, result table and dialog styling for the fork tools. Protected files retain an amber marker. Compact toolbars keep the main actions readable and show tooltips for icon buttons. A star identifies Best version in both toolbars.

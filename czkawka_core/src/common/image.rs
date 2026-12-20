@@ -252,6 +252,9 @@ fn read_image_file(path: &str) -> Result<Vec<u8>, String> {
 }
 
 fn decode_bytes(bytes: &[u8], path: &Path, strict: bool) -> Result<Image, String> {
+    if bytes.starts_with(b"farbfeld") {
+        return decode_farbfeld(bytes, None).map(|loaded| loaded.image);
+    }
     let mut decode = Decode::new(bytes)
         .limits(decode_limits())
         .threads(1)
@@ -277,6 +280,38 @@ fn check_image_size(image: &Image, path: &str) -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+// imagia 0.3 dropped Farbfeld. Keep the full 16-bit channels through the image decoder.
+fn decode_farbfeld(bytes: &[u8], opts: Option<ImgResizeOptions>) -> Result<LoadedImage, String> {
+    use image::{ImageDecoder, codecs::farbfeld::FarbfeldDecoder};
+    let decoder = FarbfeldDecoder::new(std::io::Cursor::new(bytes)).map_err(|e| e.to_string())?;
+    let (original_width, original_height) = decoder.dimensions();
+    let pixels = u64::from(original_width) * u64::from(original_height);
+    if pixels == 0
+        || pixels > u64::from(MAXIMUM_IMAGE_PIXELS)
+        || decoder.total_bytes() > MAXIMUM_DECODED_BYTES
+        || decoder.total_bytes() != bytes.len() as u64 - 16
+    {
+        return Err("Invalid Farbfeld dimensions or payload length".into());
+    }
+    let mut img = DynamicImage::from_decoder(decoder).map_err(|e| e.to_string())?;
+    if let Some(opts) = opts {
+        img = img.thumbnail(opts.max_width, opts.max_height);
+    }
+    let image = Image::from_u16(
+        img.width(),
+        img.height(),
+        16,
+        ColorType::Rgba,
+        img.into_rgba16().into_raw(),
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(LoadedImage {
+        image,
+        original_width,
+        original_height,
+    })
 }
 
 fn load_image(path: &str, opts: Option<ImgResizeOptions>) -> Result<LoadedImage, String> {
@@ -310,6 +345,9 @@ fn load_image(path: &str, opts: Option<ImgResizeOptions>) -> Result<LoadedImage,
         });
     }
     if let Some(opts) = opts {
+        if ext == "ff" {
+            return decode_farbfeld(&read_image_file(path)?, Some(opts));
+        }
         check_file_size(path)?;
         let thumbnail = imagia::thumbnail_file(path, opts.max_width, opts.max_height).map_err(|e| e.to_string())?;
         check_image_size(&thumbnail.image, path)?;
@@ -386,6 +424,30 @@ pub fn check_if_can_display_image(path: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn farbfeld_full_thumbnail_and_strict() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("sample.ff");
+        let name = path.to_str().unwrap();
+        let mut bytes = b"farbfeld\0\0\0\x02\0\0\0\x01".to_vec();
+        bytes.extend_from_slice(&[255; 16]);
+        std::fs::write(&path, &bytes).unwrap();
+        check_image_decodes_strictly(name).unwrap();
+        assert_eq!(load_image_from_path(name, None).unwrap().image.width(), 2);
+        let thumb = load_image_from_path(
+            name,
+            Some(ImgResizeOptions {
+                max_width: 1,
+                max_height: 1,
+            }),
+        )
+        .unwrap();
+        assert_eq!((thumb.original_width, thumb.image.width()), (2, 1));
+        bytes.pop();
+        std::fs::write(&path, bytes).unwrap();
+        assert!(check_image_decodes_strictly(name).is_err());
+    }
+
     #[test]
     fn test_exif_orientation_values() {
         assert_eq!(ExifOrientation::from_exif_value(1), Some(ExifOrientation::Normal));

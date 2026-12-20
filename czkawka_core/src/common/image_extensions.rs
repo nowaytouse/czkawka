@@ -82,7 +82,7 @@ mod tests {
     }
 
     #[test]
-    fn imagia_recognizes_extensions() {
+    fn selected_decoders_recognize_extensions() {
         // imagia has no extension mapping for these, they are decoded through header detection
         let header_only = ["jif", "jfi", "heifs", "heics", "avci", "avcs"];
         for extension in STILL_IMAGES
@@ -91,10 +91,18 @@ mod tests {
             .chain(ICONS_AND_ANIMATIONS)
             .filter(|e| !header_only.contains(e))
         {
-            assert!(
-                imagia::Format::from_extension(extension).is_some(),
-                "{extension} is not known to imagia"
-            );
+            if *extension == "ff" {
+                assert_eq!(
+                    image::ImageFormat::from_extension(extension),
+                    Some(image::ImageFormat::Farbfeld)
+                );
+                assert!(image::ImageFormat::Farbfeld.reading_enabled());
+            } else {
+                assert!(
+                    imagia::Format::from_extension(extension).is_some(),
+                    "{extension} is not known to imagia"
+                );
+            }
         }
     }
 }

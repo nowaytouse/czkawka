@@ -309,9 +309,18 @@ fn verify_official_jpeg(source: &mut File, expected: blake3::Hash) -> io::Result
     drop(output);
     let status = child.wait()?;
     copied?;
-    if !status.success() || hash.finalize() != expected {
+    if !status.success() {
         return Err(io::Error::other(
             "Independent djxl JPEG verification failed; no output was published",
+        ));
+    }
+    verify_decoder_digest(hash.finalize(), expected)
+}
+
+fn verify_decoder_digest(actual: blake3::Hash, expected: blake3::Hash) -> io::Result<()> {
+    if actual != expected {
+        return Err(io::Error::other(
+            "JPEG decoder byte mismatch. Check djxl compatibility before retrying. No output was published.",
         ));
     }
     Ok(())

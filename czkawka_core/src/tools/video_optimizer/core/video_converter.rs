@@ -189,17 +189,32 @@ impl Drop for TemporaryDirectory {
     }
 }
 
+fn sidecar_name(original: &std::ffi::OsStr, index: usize) -> String {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+
+    const MAX_COMPONENT_BYTES: usize = 255;
+    let name = original.to_string_lossy();
+    let suffix = if index == 0 { String::new() } else { format!("_{index}") };
+    let ending = format!(".czkawka_optimized{suffix}.mp4");
+    if name.len() + ending.len() <= MAX_COMPONENT_BYTES {
+        return format!("{name}{ending}");
+    }
+    // The tag distinguishes shared prefixes. Only hard_link decides whether a name is free.
+    let mut hasher = DefaultHasher::new();
+    original.hash(&mut hasher);
+    let tag = format!("_{:016x}", hasher.finish());
+    let end = name.floor_char_boundary(MAX_COMPONENT_BYTES - ending.len() - tag.len());
+    let (prefix, _) = name.split_at(end);
+    format!("{prefix}{tag}{ending}")
+}
+
 fn deliver_output(source: &Path, temp: &Path, stop_flag: &AtomicBool) -> Result<PathBuf, String> {
-    let name = source
-        .file_name()
-        .ok_or_else(|| "Input has no filename".to_string())?
-        .to_string_lossy();
+    let name = source.file_name().ok_or_else(|| "Input has no filename".to_string())?;
     for index in 0..10000 {
         if stop_flag.load(Ordering::Relaxed) {
             return Err(flc!("core_video_processing_stopped_by_user"));
         }
-        let suffix = if index == 0 { String::new() } else { format!("_{index}") };
-        let target = source.with_file_name(format!("{name}.czkawka_optimized{suffix}.mp4"));
+        let target = source.with_file_name(sidecar_name(name, index));
         match fs::hard_link(temp, &target) {
             Ok(()) => return Ok(target),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => (),

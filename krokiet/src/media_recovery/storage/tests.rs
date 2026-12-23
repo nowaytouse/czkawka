@@ -137,3 +137,53 @@ fn bad_jxl_never_publishes_or_leaves_a_staging_file() {
     assert_eq!(fs::read_dir(destination.path()).unwrap().count(), 0);
     assert_eq!(fs::read(source.path().join(relative)).unwrap(), b"broken");
 }
+
+#[test]
+fn verifies_decoder_bytes_for_both_lf_modes() -> io::Result<()> {
+    let jpeg = include_bytes!("../../../tests/fixtures/gradient-q55-s0.jpg.fixture");
+    let expected = blake3::hash(jpeg);
+    let mut wrong = jpeg.to_vec();
+    wrong[100] ^= 1;
+    for data in [
+        include_bytes!("../../../tests/fixtures/gradient-q55-s0-default.jxl.fixture").as_slice(),
+        include_bytes!("../../../tests/fixtures/gradient-q55-s0-0.jxl.fixture").as_slice(),
+    ] {
+        let (_dir, source, dest) = roots();
+        let relative = Path::new("sample.jxl");
+        let input = source.path().join(relative);
+        fs::write(&input, data)?;
+        assert_eq!(super::super::jpeg::check(&input)?, Some(expected));
+        verify_decoder_digest(expected, expected)?;
+        let error = verify_decoder_digest(blake3::hash(&wrong), expected).unwrap_err();
+        assert!(error.to_string().contains("djxl compatibility"));
+        let decoded = std::process::Command::new("djxl")
+            .args(["-", "-", "--output_format=jpg", "--reconstruct_jpeg"])
+            .stdin(File::open(&input)?)
+            .output();
+        let decoded = match decoded {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                log::info!("Skipping the external JPEG comparison because djxl is unavailable");
+                continue;
+            }
+            other => other?,
+        };
+        let stamp = source.stamp(relative)?;
+        let target = dest.path().join("sample.jpg");
+        let result = source.apply_checked(relative, &stamp, &dest, Operation::Jpeg(expected));
+        if decoded.status.success() && decoded.stdout == jpeg.as_slice() {
+            result?;
+            assert_eq!(fs::read(target)?, jpeg.as_slice());
+        } else {
+            let error = result.unwrap_err();
+            if decoded.status.success() {
+                assert!(error.to_string().contains("djxl compatibility"));
+            } else {
+                assert!(error.to_string().contains("verification failed"));
+            }
+            assert!(!target.exists());
+            assert_eq!(fs::read_dir(dest.path())?.count(), 0);
+        }
+        assert_eq!(fs::read(&input)?, data);
+    }
+    Ok(())
+}

@@ -101,6 +101,24 @@ fn protects_original_and_existing_outputs() {
         }
     }
 
+    let mut preserve = params.clone();
+    preserve.overwrite_original = false;
+    preserve.custom_ffmpeg_command = Some("ffmpeg -v error -i {PATH} -map 0 -c copy".to_owned());
+    for stem in ["a".repeat(236), "图".repeat(79), "e\u{301}".repeat(78)] {
+        let source = dir.path().join(format!("{stem}.mp4"));
+        fs::write(&source, &original).unwrap();
+        let target = source.with_file_name(sidecar_name(source.file_name().unwrap(), 0));
+        process_video(
+            &Arc::new(AtomicBool::new(false)),
+            source.to_str().unwrap(),
+            original.len() as u64,
+            &preserve,
+        )
+        .unwrap();
+        assert_eq!(fs::read(&source).unwrap(), original);
+        compare_output(&source, &ffprobe(&target).unwrap()).unwrap();
+    }
+
     let mut failing = params.clone();
     failing.custom_ffmpeg_command = Some("ffmpeg -v error -i {PATH} -invalid_option".to_string());
     assert!(
@@ -153,4 +171,58 @@ fn protects_original_and_existing_outputs() {
         assert!(result.unwrap_err().contains("not a regular file"));
         assert_eq!(fs::read(&input).unwrap(), original);
     }
+}
+
+#[test]
+fn delivers_long_sidecar_names_without_overwriting() {
+    let dir = tempfile::tempdir().unwrap();
+    let stop = AtomicBool::new(false);
+    let temp = dir.path().join("validated.mp4");
+    fs::write(&temp, b"validated").unwrap();
+    for name in [
+        format!("{}.mp4", "a".repeat(236)),
+        format!("{}.mp4", "图".repeat(79)),
+        format!("{}.mov", "b".repeat(229)),
+    ] {
+        let source = dir.path().join(&name);
+        fs::write(&source, b"original").unwrap();
+        let conventional = dir.path().join(format!("{name}.czkawka_optimized.mp4"));
+        let has_existing = name.len() == 233;
+        if has_existing {
+            fs::write(&conventional, b"existing").unwrap();
+        }
+        let first = deliver_output(&source, &temp, &stop).unwrap();
+        let second = deliver_output(&source, &temp, &stop).unwrap();
+        assert_ne!(first, second);
+        for output in [&first, &second] {
+            assert!(output.file_name().unwrap().to_str().unwrap().len() <= 255);
+            assert_eq!(fs::read(output).unwrap(), b"validated");
+        }
+        assert_eq!(fs::read(&source).unwrap(), b"original");
+        if has_existing {
+            assert_eq!(fs::read(&conventional).unwrap(), b"existing");
+        }
+        deliver_output(&source, &temp, &AtomicBool::new(true)).unwrap_err();
+    }
+}
+
+#[test]
+fn delivers_distinct_long_names_with_shared_prefix() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = dir.path().join(format!("{}-a.mov", "界".repeat(78)));
+    let b = dir.path().join(format!("{}-b.mkv", "界".repeat(78)));
+    let temp_a = dir.path().join("validated_a.mp4");
+    let temp_b = dir.path().join("validated_b.mp4");
+    fs::write(&a, b"original a").unwrap();
+    fs::write(&b, b"original b").unwrap();
+    fs::write(&temp_a, b"output a").unwrap();
+    fs::write(&temp_b, b"output b").unwrap();
+    let stop = AtomicBool::new(false);
+    let out_a = deliver_output(&a, &temp_a, &stop).unwrap();
+    let out_b = deliver_output(&b, &temp_b, &stop).unwrap();
+    assert_ne!(out_a, out_b);
+    assert_eq!(fs::read(&out_a).unwrap(), b"output a");
+    assert_eq!(fs::read(&out_b).unwrap(), b"output b");
+    assert_eq!(fs::read(&a).unwrap(), b"original a");
+    assert_eq!(fs::read(&b).unwrap(), b"original b");
 }

@@ -35,6 +35,7 @@ fn test_find_duplicates_by_hash() {
     let stop_flag = Arc::new(AtomicBool::new(false));
     finder.search(&stop_flag, None);
 
+    assert!(finder.found_any_items());
     let info = finder.get_information();
     assert_eq!(info.number_of_groups_by_hash, 1, "Should find 1 group of duplicates");
     assert_eq!(
@@ -64,6 +65,7 @@ fn test_find_duplicates_by_size() {
     let stop_flag = Arc::new(AtomicBool::new(false));
     finder.search(&stop_flag, None);
 
+    assert!(finder.found_any_items());
     let info = finder.get_information();
     assert_eq!(info.number_of_groups_by_size, 1, "Should find 1 group by size");
     assert_eq!(
@@ -97,6 +99,7 @@ fn test_find_duplicates_by_name() {
     let stop_flag = Arc::new(AtomicBool::new(false));
     finder.search(&stop_flag, None);
 
+    assert!(finder.found_any_items());
     let info = finder.get_information();
     assert_eq!(info.number_of_groups_by_name, 1, "Should find 1 group by name");
     assert_eq!(
@@ -125,6 +128,7 @@ fn test_no_duplicates_found() {
     let stop_flag = Arc::new(AtomicBool::new(false));
     finder.search(&stop_flag, None);
 
+    assert!(!finder.found_any_items());
     let info = finder.get_information();
     assert_eq!(info.number_of_groups_by_hash, 0, "Should find no duplicate groups");
     assert_eq!(info.lost_space_by_hash, 0, "Should have no lost space");

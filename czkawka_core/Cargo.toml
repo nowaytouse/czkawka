@@ -21,8 +21,8 @@ indexmap = "2.15"
 directories-next = "2.0"
 
 # Needed by similar images
-image_hasher = { version = "4.0.1", default-features = false, features = ["unstable_imagia"] }
-imagia = { version = "0.3", default-features = false, features = ["common", "raw", "resize", "metadata"] }
+image_hasher = { version = "4.0.2", default-features = false, features = ["unstable_imagia"] }
+imagia = { version = "0.4", default-features = false, features = ["common", "raw", "resize", "metadata"] }
 image = { version = "0.25", default-features = false, features = ["bmp", "dds", "exr", "ff", "gif", "hdr", "ico", "jpeg", "png", "pnm", "qoi", "tga", "tiff", "webp", "rayon"] }
 hamming-bitwise-fast = "1.2"
 
@@ -33,12 +33,12 @@ lofty = "0.26"
 # Needed by broken files
 zip = { version = "9.10", features = ["aes-crypto", "bzip2", "deflate", "time"], default-features = false }
 lopdf = "0.48.0"
-sevenz-rust2 = "0.28.0"
+sevenz-rust2 = "0.30.0"
 flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
 tar = { version = "0.4", default-features = false }
 ruzstd = "0.9"
 ttf-parser = "0.25"
-quick-xml = "0.42"
+quick-xml = "0.43"
 toml = { version = "1.2", default-features = false, features = ["parse", "serde"] }
 yaml-rust2 = "0.13"
 usvg = { version = "0.51", default-features = false }

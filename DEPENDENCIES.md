@@ -14,10 +14,8 @@ paths must agree. Prereleases require a separate explicit request.
    The preview includes major releases, transitive updates, Python tools and current registry
    releases for excluded contract exceptions. Discovery and lock refresh ignore the old Rust
    minimum so an outdated MSRV cannot silently hide a required migration; review the resulting MSRV.
-   Python tool requirements use rolling lower bounds. The updater refreshes the `misc` project
-   lock, copies `misc/pyproject.toml` to the generated root quality project and refreshes its
-   lock as well, with prereleases disallowed in both;
-   ordinary `just fix` can then sync that reviewed lock without installing updates on every run.
+   Python tool requirements use rolling lower bounds. The updater refreshes the ignored
+   `misc/uv.lock` with prereleases disallowed. Run `just fix` against the same `misc` project.
 3. Check release notes and primary package metadata for breaking changes, MSRV changes,
    security notices and retired packages. If a usable latest release needs newer stable Rust,
    raise the workspace's minimum consistently and verify with that toolchain. Review exact
@@ -51,8 +49,7 @@ repository, remote default branch, installed apps or release binaries as part of
 | Dependency | Current contract | Reason and exit condition |
 |------------|------------------|---------------------------|
 | `bincode` | Exact `2.0.1`, serde with legacy variable-integer encoding | Published `3.0.0` is a retirement notice whose source deliberately fails compilation and has no serde feature. Re-evaluate a maintained replacement on each update pass; migrate only with byte-level compatibility fixtures for existing 1.3+ caches, or explicitly version new cache files and document invalidation. |
-| Slint family | Shared `~1.19.0` runtime/build requirements with Fontique `0.12` | Keep Slint and Krokiet on the same Fontique API series so the Linux `fontconfig-dlopen` feature applies to Slint. Coordinate later Fontique API updates with Slint, and preserve renderer support and the bundled Chinese font. |
-| `encoding_rs` | `0.8.35`, selected by `yaml-rust2 0.13.1` | This YAML release requires `encoding_rs = "=0.8.35"`. Revisit with the next compatible YAML release. |
+| Slint family | Shared `~1.19.1` runtime/build requirements with Fontique `0.12` | Keep Slint and Krokiet on the same Fontique API series so the Linux `fontconfig-dlopen` feature applies to Slint. Coordinate later Fontique API updates with Slint, and preserve renderer support and the bundled Chinese font. |
 | `little_exif` | Exact upstream revision [`d3dd078e`](https://github.com/TechnikTobi/little_exif/commit/d3dd078ec333b119d7daa74a0805ca97fe38a09d) | Published `0.6.23` still resolves the vulnerable `quick-xml 0.37.5`. The upstream fix uses `0.41.0`. `just upgrade-check` reports new registry releases. Return to the registry and remove the updater exclusion when a release includes the fix and the locked audit and synthetic EXIF tests pass. |
 | Linux release ABI | Explicit Ubuntu 24.04 artifact builders | Updating a release builder can raise the required system-library baseline. Move it only after reviewing supported distributions; normal moving-alias jobs now explicitly use the current hosted Ubuntu 26.04 GA image. |
 | macOS Skia | Platform-compatible feature set | Upstream Skia has separate Metal and Vulkan macOS prebuilt artifacts. Validate supported combinations separately; do not combine unsupported backends or remove them from other platforms. |
@@ -176,12 +173,12 @@ The 20 Python sources include 16 maintenance helpers and four regression test mo
 In addition, `misc/screens.sh` embeds one standard-library Python JSON configuration step;
 it also runs through the maintained Python 3.15+ uv project.
 
-`misc/pyproject.toml` is the maintained source for the generated root quality-tool project.
+`misc/pyproject.toml` is the project used by the quality checks and the dependency updater.
 The fork's maintenance baseline is **Python 3.15+** (`requires-python = ">=3.15"`), with no
 upper bound or exact interpreter patch pin. Ruff and mypy target the 3.15 baseline, while uv
 selects a compatible interpreter and excludes prerelease dependencies by default. This admits
 newer stable Python releases; each new minor release still needs dependency and runtime checks
-before claiming it has been tested. Current local validation uses CPython 3.15.2 on macOS ARM64.
+before claiming it has been tested. Current local validation uses CPython 3.15.3 on macOS ARM64.
 Interpreter requests follow [uv's Python version selection](https://docs.astral.sh/uv/concepts/python-versions/);
 the formatter baseline uses [Ruff's target-version setting](https://docs.astral.sh/ruff/settings/#target-version).
 
@@ -194,25 +191,24 @@ uv run --project misc python --version
 uv run --project misc python misc/ai_translate/validate_translations.py krokiet/i18n --languages zh-CN
 ```
 
-The Python-backed version, translation and dead-code recipes explicitly use this
-project, including when the ignored root quality files have not yet been generated by `just fix`.
-Direct `python3 <script>` or executable shebang calls use the caller's interpreter; use Python
-3.15+ or the uv commands above. The generated root project inherits the same baseline and tool
-settings. Python is required for maintenance scripts, not for running the Rust applications.
+The Python-backed version, translation and dead-code recipes pass the project explicitly.
+Direct Python or shebang invocations use the caller's interpreter. Use Python 3.15+ or the uv
+commands above. Only the maintenance scripts need Python.
 
 Its eight base dependencies include quality tools, pandas typing stubs and retained manual
 Fluent/OpenCC/font maintenance tools. `pandas-stubs` does not install runtime pandas.
 Two optional extras declare five additional runtime libraries without making image encoders
 or plotting libraries mandatory for routine source checks:
 
-| Extra | Script | Reviewed stable dependencies (2026-11-06) |
+| Extra | Script | Reviewed stable dependencies (2026-12-26) |
 |-------|--------|------------------------------------------|
-| `plots` | `misc/test_compilation_speed_size/generate_md_and_plots.py` | pandas 3.1.1, matplotlib 3.11.2, tabulate 0.10.0 |
-| `test-assets` | `misc/gen_test_assets.py` | Pillow 13.0.0, pillow-heif 1.8.1; the AV1 probe also uses system FFmpeg |
+| `plots` | `misc/test_compilation_speed_size/generate_md_and_plots.py` | pandas 3.1.2, matplotlib 3.11.2, tabulate 0.10.0 |
+| `test-assets` | `misc/gen_test_assets.py` | Pillow 13.0.0, pillow-heif 1.9.0 and system FFmpeg for the AV1 probe |
 
 For example, from the repository root:
 
 ```bash
+uv run --project misc --all-extras ty check --project misc
 uv run --project misc --extra plots python misc/test_compilation_speed_size/generate_md_and_plots.py
 uv run --project misc --extra test-assets python misc/gen_test_assets.py
 ```

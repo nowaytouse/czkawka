@@ -1,4 +1,4 @@
-FROM docker.io/library/ubuntu:27.04@sha256:b64697216c22662a1a233b17efe743e2776cc7f2f01dfa708741ecff17e263a1
+FROM docker.io/library/ubuntu:26.10@sha256:29ac5e68db830ab61b7d77c1ffdb78c73f0631de88a5d77bf4399868f64f38dd
 
 # curl is needed by Rust update tool
 RUN apt-get update \

@@ -121,6 +121,11 @@ The upstream source code remained available for manual builds at this release. T
 
 ## Fork Modifications (nowaytouse/czkawka)
 
+### Duplicate scanning and dependency maintenance
+
+- Report duplicate matches for the selected scan method. Equal-size files with different hashes no longer trigger exit code `11` in hash mode.
+- Refresh the Rust and Python tools and workflow pins. Keep Slint and Fontique compatible as documented in `DEPENDENCIES.md`.
+
 ### Media recovery and video safety
 
 - Video Transcode now isolates temporary files, prevents output collisions, and checks stream inventory and MP4 container identity before replacing a source.

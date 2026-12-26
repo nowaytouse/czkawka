@@ -331,17 +331,24 @@ pub(crate) fn default_test_files(dir: &str, entries: &[TestFileEntry]) -> Result
                 if let Some(parent) = Path::new(&entry.path).parent() {
                     create_fixture_directories(Path::new(dir), parent)?;
                 }
-                fs::OpenOptions::new()
+                let modified = entry
+                    .mtime_unix_secs
+                    .map(|secs| {
+                        std::time::UNIX_EPOCH
+                            .checked_add(std::time::Duration::from_secs(secs))
+                            .ok_or_else(|| format!("invalid mtime for {full}"))
+                    })
+                    .transpose()?;
+                let mut file = fs::OpenOptions::new()
                     .write(true)
                     .create_new(true)
                     .open(&full)
-                    .and_then(|mut file| file.write_all(&entry.data))
-                    .map_err(|e| format!("write {full}: {e}"))?;
+                    .map_err(|e| format!("create {full}: {e}"))?;
+                file.write_all(&entry.data).map_err(|e| format!("write {full}: {e}"))?;
 
-                // Restore the original mtime so that time-ordering tests are deterministic.
-                if let Some(secs) = entry.mtime_unix_secs {
-                    let ft = filetime::FileTime::from_unix_time(secs as i64, 0);
-                    filetime::set_file_mtime(&full, ft).map_err(|e| format!("set_file_mtime {full}: {e}"))?;
+                // Keep the same open file for deterministic time-ordering tests.
+                if let Some(time) = modified {
+                    file.set_modified(time).map_err(|e| format!("set mtime {full}: {e}"))?;
                 }
             }
             EntryKind::Symlink => {

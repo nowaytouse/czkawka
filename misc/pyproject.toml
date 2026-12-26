@@ -3,22 +3,26 @@ name = "test"
 version = "1.0.0"
 requires-python = ">=3.15"
 dependencies = [
-    "ruff>=0.17.4",
-    "mypy>=2.4.1",
-    "ty>=0.0.98",
-    "pandas-stubs>=3.1.0.261029",
+    "ruff>=0.17.8",
+    "mypy>=2.5.0",
+    "ty>=1.5.0",
+    "pandas-stubs>=3.1.2.261202",
     "fluent.syntax>=0.19.0",
-    "ollama>=0.6.3",
+    "ollama>=0.6.5",
     "opencc-python-reimplemented>=0.1.7",
-    "fonttools>=4.68.0",
+    "fonttools>=4.69.1",
 ]
 
 [project.optional-dependencies]
-plots = ["pandas>=3.1.1", "matplotlib>=3.11.2", "tabulate>=0.10.0"]
-test-assets = ["Pillow>=13.0.0", "pillow-heif>=1.8.1"]
+plots = ["pandas>=3.1.2", "matplotlib>=3.11.2", "tabulate>=0.10.0"]
+test-assets = ["Pillow>=13.0.0", "pillow-heif>=1.9.0"]
 
 [tool.ruff]
 target-version = "py315"
+
+# Match the local import path used by fill_zh_cn_missing.py.
+[tool.ty.environment]
+extra-paths = ["ai_translate"]
 
 [tool.mypy]
 python_version = "3.15"

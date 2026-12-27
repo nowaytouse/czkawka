@@ -15,6 +15,7 @@ fn main() {
 
     // Refresh the in-app revision even when only the workspace recipe changed.
     println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=i18n.toml");
     for name in [
         "CZKAWKA_OFFICIAL_BUILD",
         "CARGO_PROFILE_DEV_CODEGEN_BACKEND",

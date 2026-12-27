@@ -213,39 +213,31 @@ bench_clean:
     rm -rf target/criterion
 
 # Requires cargo-edit. Review the exceptions in DEPENDENCIES.md before changing their sources.
-upgrade-check:
+upgrade-check: _review_pins (_refresh "--dry-run")
+
+# Write the same manifests and locks that upgrade-check previews.
+upgrade: (_refresh "")
+
+_review_pins:
     cargo search bincode --limit 1
     cargo search fontique --limit 1
     cargo search little_exif --limit 1
-    cargo upgrade --dry-run --incompatible allow --pinned allow --ignore-rust-version --exclude bincode --exclude fontique --exclude little_exif
-    cargo upgrade --dry-run --manifest-path ci_tester/Cargo.toml --incompatible allow --pinned allow --ignore-rust-version
-    cargo upgrade --dry-run --manifest-path misc/test_image_perf/Cargo.toml --incompatible allow --pinned allow --ignore-rust-version
-    cargo upgrade --dry-run --manifest-path misc/test_read_perf/Cargo.toml --incompatible allow --pinned allow --ignore-rust-version
-    cargo upgrade --dry-run --manifest-path misc/test_compilation_speed_size/Cargo.toml --incompatible allow --pinned allow --ignore-rust-version
-    cargo upgrade --dry-run --manifest-path e2e/Cargo.toml --incompatible allow --pinned allow --ignore-rust-version
-    cargo update --dry-run --ignore-rust-version
-    cargo update --dry-run --manifest-path ci_tester/Cargo.toml --ignore-rust-version
-    cargo update --dry-run --manifest-path misc/test_image_perf/Cargo.toml --ignore-rust-version
-    cargo update --dry-run --manifest-path misc/test_read_perf/Cargo.toml --ignore-rust-version
-    cargo update --dry-run --manifest-path misc/test_compilation_speed_size/Cargo.toml --ignore-rust-version
-    cargo update --dry-run --manifest-path e2e/Cargo.toml --ignore-rust-version
-    uv lock --project misc --upgrade --dry-run --prerelease disallow
 
-# Updates files; review compatibility and run the required gates before committing.
-upgrade:
-    cargo upgrade --incompatible allow --pinned allow --ignore-rust-version --exclude bincode --exclude fontique --exclude little_exif
-    cargo upgrade --manifest-path ci_tester/Cargo.toml --incompatible allow --pinned allow --ignore-rust-version
-    cargo upgrade --manifest-path misc/test_image_perf/Cargo.toml --incompatible allow --pinned allow --ignore-rust-version
-    cargo upgrade --manifest-path misc/test_read_perf/Cargo.toml --incompatible allow --pinned allow --ignore-rust-version
-    cargo upgrade --manifest-path misc/test_compilation_speed_size/Cargo.toml --incompatible allow --pinned allow --ignore-rust-version
-    cargo upgrade --manifest-path e2e/Cargo.toml --incompatible allow --pinned allow --ignore-rust-version
-    cargo update --ignore-rust-version
-    cargo update --manifest-path ci_tester/Cargo.toml --ignore-rust-version
-    cargo update --manifest-path misc/test_image_perf/Cargo.toml --ignore-rust-version
-    cargo update --manifest-path misc/test_read_perf/Cargo.toml --ignore-rust-version
-    cargo update --manifest-path misc/test_compilation_speed_size/Cargo.toml --ignore-rust-version
-    cargo update --manifest-path e2e/Cargo.toml --ignore-rust-version
-    uv lock --project misc --upgrade --prerelease disallow
+_refresh dry:
+    @{{assert(dry =~ '^(--dry-run)?$', 'Use upgrade-check or upgrade')}}
+    cargo upgrade {{dry}} --incompatible allow --pinned allow --ignore-rust-version --exclude bincode --exclude fontique --exclude little_exif
+    cargo upgrade {{dry}} --manifest-path ci_tester/Cargo.toml --incompatible allow --pinned allow --ignore-rust-version
+    cargo upgrade {{dry}} --manifest-path misc/test_image_perf/Cargo.toml --incompatible allow --pinned allow --ignore-rust-version
+    cargo upgrade {{dry}} --manifest-path misc/test_read_perf/Cargo.toml --incompatible allow --pinned allow --ignore-rust-version
+    cargo upgrade {{dry}} --manifest-path misc/test_compilation_speed_size/Cargo.toml --incompatible allow --pinned allow --ignore-rust-version
+    cargo upgrade {{dry}} --manifest-path e2e/Cargo.toml --incompatible allow --pinned allow --ignore-rust-version
+    cargo update {{dry}} --ignore-rust-version
+    cargo update {{dry}} --manifest-path ci_tester/Cargo.toml --ignore-rust-version
+    cargo update {{dry}} --manifest-path misc/test_image_perf/Cargo.toml --ignore-rust-version
+    cargo update {{dry}} --manifest-path misc/test_read_perf/Cargo.toml --ignore-rust-version
+    cargo update {{dry}} --manifest-path misc/test_compilation_speed_size/Cargo.toml --ignore-rust-version
+    cargo update {{dry}} --manifest-path e2e/Cargo.toml --ignore-rust-version
+    uv lock --project misc --upgrade {{dry}} --prerelease disallow
 
 macos_gui_clippy_features := "krokiet/audio,krokiet/femtovg,krokiet/femtovg_wgpu,krokiet/heif,krokiet/libavif,krokiet/libraw,krokiet/software,krokiet/vello,krokiet/winit_femtovg,krokiet/winit_software,krokiet/xdg_portal_trash"
 

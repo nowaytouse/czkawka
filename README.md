@@ -100,7 +100,7 @@ In **Similar Images**, select a result and open **Best version assessment**. The
 
 ### Local macOS app
 
-Install [Smart Build](https://github.com/nowaytouse/smart-build) 0.6.0 or newer for local builds. The local app enables the HEIF, AVIF, LibRaw, FemtoVG WGPU and Vello features alongside the defaults.
+Install [Smart Build](https://github.com/nowaytouse/smart-build) 0.12.1 or newer for local builds. The local app enables the HEIF, AVIF, LibRaw, FemtoVG WGPU and Vello features alongside the defaults.
 
 ```sh
 cargo +nightly install --locked --git https://github.com/nowaytouse/smart-build.git --rev "$(cat .github/smart-build-revision)" smart-build
@@ -113,15 +113,16 @@ For release builds, run this from the repository root in a subshell to isolate t
 (
   set -eu
   revision=$(cat .github/smart-build-revision)
-  [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
+  [[ "$revision" =~ ^[0-9a-f]{40}$ ]] || exit 1
   export PATH="$PWD/target/release-tools/bin:$PATH"
   cargo install --locked --git https://github.com/nowaytouse/smart-build.git --rev "$revision" --root "$PWD/target/release-tools" smart-build
-  [[ "$(smart-build --version)" == *"($revision)" ]]
+  version=$(smart-build --version) || exit 1
+  [[ "$version" == "smart-build 0.12.1 ($revision)" ]] || exit 1
   just app --stage
 )
 ```
 
-Inspect the signed candidate in `.smart-build/`. Use `just app` to update the repository's Krokiet.app, then `just app --check`. Use `just app --adopt` only for the first migration of a trusted local bundle with matching identity. It retains the previous app.
+Inspect the signed candidate in `.smart-build/`. Use `just app` to update the repository's Krokiet.app, then `just app --check --installed "$PWD/Krokiet.app" --json`. Confirm `status` is `verified`, `inspection` is `selected_copy`, and both `inputs_match` and `bundle_verified` are true. Use `just app --adopt` only for the first migration of a trusted local bundle with matching identity. It retains the previous app.
 
 ### FFmpeg and FFprobe in Krokiet
 
@@ -129,19 +130,12 @@ Video tools check the executable paths set through `CZKAWKA_FFMPEG` and `CZKAWKA
 
 ### Dependency stack (fork maintenance)
 
-**Rolling latest-stable dependencies are a fork feature.** `just upgrade-check` previews workspace/standalone Rust requirements, transitive updates and Python tools, and reports the current releases of contract exceptions. `just upgrade` updates Cargo lockfiles and refreshes the local Python lock with stable releases. Python tools use rolling lower bounds rather than exact freezes. Changes still require API migration, feature validation and the normal quality gates before publication. Build-tool and container versions are reviewed alongside Rust crates; prereleases are opt-in. See [DEPENDENCIES.md](DEPENDENCIES.md) for the procedure and reviewed exceptions.
+The fork tracks stable releases, including major upgrades. `just upgrade-check` previews changes to the Rust workspace, five standalone projects and Python tools. Review the [compatibility exceptions](DEPENDENCIES.md#reviewed-exceptions) before using `just upgrade` to apply them. Registry contents can change between runs. Review the actual diff and test the resolved versions.
 
-Farbfeld (`.ff`) scans and previews retain 16-bit RGBA support through the image crate after the ImagIA 0.3 migration.
-
-The fork keeps exact **bincode 2.0.1** with the legacy wire format so existing cache binaries remain readable; bincode 3.0.0 is a non-compiling retirement notice, not a usable update. Krokiet uses **Slint 1.19.1** runtime/build requirements in `[workspace.dependencies]`, permitting compatible patch releases instead of exact pins. Fontique stays on the 0.12 API series used by Slint. The upgrader flags later Slint minor and major releases for review. `Cargo.lock` records exact resolved versions for reproducibility. Cargo builds launched within this repository share its root `target` directory, including standalone tools; `CARGO_TARGET_DIR` can still override it. See [CHANGELOG.md](CHANGELOG.md) under *Fork Modifications*.
-
-The fork maintains **16 Python helpers and four regression test modules** on **Python 3.15+**. They cover translations, release preparation, source checks, test assets and benchmarks. The screenshot helper `misc/screens.sh` also uses the same uv project for its configuration step.
-
-`misc/pyproject.toml` requires Python `>=3.15` without an upper bound, targets 3.15 in Ruff/mypy, and declares rolling stable requirements with optional `plots` and `test-assets` extras for pandas/matplotlib/tabulate and Pillow/HEIF. Maintenance recipes select this uv project instead of the system Python; run individual scripts with `uv run --project misc python <script>` and optional tools with `uv run --project misc --extra <name> python <script>`. Generating AV1 test assets also requires FFmpeg. The external Flatpak generator uses an isolated uv environment, Python `>=3.15` and its own upstream dependency metadata. `just fix` also runs the validator's path-preservation regression tests. Python is a maintenance requirement; the Rust apps do not acquire a Python runtime dependency. See [DEPENDENCIES.md](DEPENDENCIES.md) for setup, versions and validation limits.
-
-Quality CI runs on `master`, uses the committed lockfile, checks default and software-only feature configurations, and runs workspace regression tests. Only downloaded Cargo sources are cached, not compiled build directories.
-
-Moving `ubuntu-latest` jobs explicitly select the current GitHub-hosted GA image, **Ubuntu 26.04**, avoiding the migration notice. Linux native-decoder artifact builders keep their **Ubuntu 24.04** ABI baseline. Development, CI builds and the Docker build environment follow rolling Rust `nightly`. The minimum-version regression job explicitly uses Rust `1.100.0`. Docker uses verified digest-pinned **Ubuntu 26.10**. These are separate compatibility and reproducibility contracts, not blanket version freezes.
+- [Cargo.lock](Cargo.lock) records the workspace resolution. Krokiet inherits Slint from the workspace on every platform. The macOS quit hook also enables `unstable-winit-030`. Cargo uses the root `target` directory for builds launched in this repository unless overridden.
+- Existing cache files retain their legacy encoding. Farbfeld (`.ff`) scans and previews preserve 16-bit RGBA channels through the image crate.
+- Maintenance scripts use [Python 3.15+ with uv](DEPENDENCIES.md#python-script-dependencies). The Rust apps run without Python.
+- [Quality](.github/workflows/quality.yml), when enabled, checks the locked all-feature, default and software-only builds and runs workspace tests. Its cache contains downloaded Cargo sources. Development and normal CI builds use [nightly](rust-toolchain.toml). The [Linux workflow](.github/workflows/linux.yml) also checks the declared Rust minimum, and the [Docker build](misc/docker/Dockerfile) uses nightly on a digest-pinned Ubuntu image.
 
 ### Maintaining the fork
 
@@ -152,7 +146,7 @@ git switch master
 git pull --ff-only origin master
 git fetch upstream
 git merge upstream/master   # keep the retired frontends out and preserve Krokiet features
-just upgrade-check          # review latest stable dependencies and migrate available updates
+just upgrade-check          # preview changes and review pins before running just upgrade
 just fix
 just clip
 cargo test --locked --workspace

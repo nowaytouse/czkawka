@@ -107,7 +107,7 @@ fn protects_original_and_existing_outputs() {
     for stem in ["a".repeat(236), "图".repeat(79), "e\u{301}".repeat(78)] {
         let source = dir.path().join(format!("{stem}.mp4"));
         fs::write(&source, &original).unwrap();
-        let target = source.with_file_name(sidecar_name(source.file_name().unwrap(), 0));
+        let target = Sidecar::Optimized.path(&source, 0).unwrap();
         process_video(
             &Arc::new(AtomicBool::new(false)),
             source.to_str().unwrap(),
@@ -191,8 +191,8 @@ fn delivers_long_sidecar_names_without_overwriting() {
         if has_existing {
             fs::write(&conventional, b"existing").unwrap();
         }
-        let first = deliver_output(&source, &temp, &stop).unwrap();
-        let second = deliver_output(&source, &temp, &stop).unwrap();
+        let first = Sidecar::Optimized.deliver(&source, &temp, &stop).unwrap();
+        let second = Sidecar::Optimized.deliver(&source, &temp, &stop).unwrap();
         assert_ne!(first, second);
         for output in [&first, &second] {
             assert!(output.file_name().unwrap().to_str().unwrap().len() <= 255);
@@ -202,7 +202,9 @@ fn delivers_long_sidecar_names_without_overwriting() {
         if has_existing {
             assert_eq!(fs::read(&conventional).unwrap(), b"existing");
         }
-        deliver_output(&source, &temp, &AtomicBool::new(true)).unwrap_err();
+        Sidecar::Optimized
+            .deliver(&source, &temp, &AtomicBool::new(true))
+            .unwrap_err();
     }
 }
 
@@ -218,8 +220,8 @@ fn delivers_distinct_long_names_with_shared_prefix() {
     fs::write(&temp_a, b"output a").unwrap();
     fs::write(&temp_b, b"output b").unwrap();
     let stop = AtomicBool::new(false);
-    let out_a = deliver_output(&a, &temp_a, &stop).unwrap();
-    let out_b = deliver_output(&b, &temp_b, &stop).unwrap();
+    let out_a = Sidecar::Optimized.deliver(&a, &temp_a, &stop).unwrap();
+    let out_b = Sidecar::Optimized.deliver(&b, &temp_b, &stop).unwrap();
     assert_ne!(out_a, out_b);
     assert_eq!(fs::read(&out_a).unwrap(), b"output a");
     assert_eq!(fs::read(&out_b).unwrap(), b"output b");

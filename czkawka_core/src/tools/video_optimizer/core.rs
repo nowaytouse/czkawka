@@ -27,10 +27,12 @@ use crate::{
 };
 
 mod video_converter;
+mod video_crop;
 mod video_cropper;
+mod video_output;
 
 pub use video_converter::process_video;
-pub use video_cropper::fix_video_crop;
+pub use video_crop::fix_video_crop;
 
 use crate::{
     common::{cache::CACHE_VIDEO_OPTIMIZE_VERSION, traits::ResultEntry},

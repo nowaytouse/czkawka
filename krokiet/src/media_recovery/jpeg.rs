@@ -187,6 +187,11 @@ mod tests {
         if isolated {
             czkawka_core::common::config_cache_path::set_config_cache_path("Czkawka", "Krokiet");
         }
+        let secure_storage = cfg!(any(target_os = "linux", target_os = "macos"));
+        if isolated && !secure_storage {
+            let error = super::super::storage::Root::new(&dir.0).unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::Unsupported);
+        }
         for (name, progressive, sampling) in [
             ("baseline", false, "2x2"),
             ("progressive420", true, "2x2"),
@@ -231,7 +236,14 @@ mod tests {
             let result = dir.path(&format!("{name}-restored.jpg"));
             reconstruct(File::open(&jxl)?, &mut File::create(&result)?)?;
             assert_eq!(fs::read(result)?, original);
-            if isolated && Command::new("djxl").arg("--version").output().is_ok() {
+            let verify = isolated && Command::new("djxl").arg("--version").output().is_ok();
+            if verify && !secure_storage {
+                let mut input = File::open(&jxl)?;
+                super::super::storage::verify_official_jpeg(&mut input, blake3::hash(&original))?;
+                assert!(super::super::storage::verify_official_jpeg(&mut input, blake3::hash(b"wrong")).is_err());
+                assert_eq!(fs::read(&jpg)?, original);
+            }
+            if verify && secure_storage {
                 let source_dir = dir.path(&format!("{name}-source"));
                 let dest_dir = dir.path(&format!("{name}-dest"));
                 fs::create_dir(&source_dir)?;
@@ -294,7 +306,7 @@ mod tests {
         let out = dir.path("not-a-jpeg.jpg");
         assert!(reconstruct(File::open(pixel)?, &mut File::create(&out)?).is_err());
         assert_eq!(fs::metadata(out)?.len(), 0);
-        if isolated {
+        if isolated && secure_storage {
             let source_dir = dir.path("pixel-source");
             let dest_dir = dir.path("pixel-dest");
             fs::create_dir(&source_dir)?;

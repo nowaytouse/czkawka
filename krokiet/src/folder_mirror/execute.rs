@@ -136,7 +136,8 @@ fn apply_with_trash(
             ensure_root(&files, &files_stamp)?;
             trash_batch(&files).map_err(|error| {
                 io::Error::other(format!(
-                    "Could not send the batch to Trash: {error}. Recover it at {files:?}"
+                    "Could not send the batch to Trash: {error}. Recover it at {}",
+                    recovery_path(&files)
                 ))
             })?;
         }
@@ -154,7 +155,10 @@ fn apply_with_trash(
     result.map_err(|error| {
         io::Error::new(
             error.kind(),
-            format!("Stopped after {completed} operations: {error}. Check {archive:?} for the plan and completed operations before retrying."),
+            format!(
+                "Stopped after {completed} operations: {error}. Check {} for the plan and completed operations before retrying.",
+                recovery_path(&archive)
+            ),
         )
     })?;
     Ok(Report {
@@ -165,6 +169,15 @@ fn apply_with_trash(
         missing: plan.missing.len(),
         unresolved: plan.blocked.len(),
     })
+}
+
+// Debug formatting doubles Windows separators, so a copied recovery path no longer opens.
+// Keep escaping for ambiguous or non-Unicode names.
+fn recovery_path(path: &Path) -> String {
+    match path.to_str() {
+        Some(text) if !text.chars().any(|c| c.is_control() || c == '"') => format!(r#""{text}""#),
+        _ => format!("{path:?}"),
+    }
 }
 
 fn create_archive(parent: &Path, prefix: &str) -> io::Result<PathBuf> {

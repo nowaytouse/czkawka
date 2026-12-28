@@ -1,6 +1,6 @@
 use std::{
     fs,
-    path::{Path, PathBuf},
+    path::Path,
     process::Command,
     sync::{
         Arc,
@@ -10,6 +10,9 @@ use std::{
 
 use log::{error, warn};
 
+#[cfg(unix)]
+use super::video_output::copy_permissions;
+use super::video_output::{Sidecar, TemporaryDirectory, matches_stream};
 use crate::{
     common::{
         ffmpeg_utils::{VideoTool, find_vaapi_device},
@@ -112,13 +115,7 @@ pub fn process_video(
     }
 
     #[cfg(unix)]
-    {
-        let permissions = fs::metadata(source)
-            .map_err(|e| format!("Cannot read input permissions {}: {e}", source.display()))?
-            .permissions();
-        fs::set_permissions(&temp_output, permissions)
-            .map_err(|e| format!("Cannot preserve permissions on {}: {e}", temp_output.display()))?;
-    }
+    copy_permissions(source, &temp_output)?;
 
     if stop_flag.load(Ordering::Relaxed) {
         return Err(flc!("core_video_processing_stopped_by_user"));
@@ -143,7 +140,7 @@ pub fn process_video(
         return Ok(());
     }
 
-    let output = deliver_output(source, &temp_output, stop_flag)?;
+    let output = Sidecar::Optimized.deliver(source, &temp_output, stop_flag)?;
     match comparison {
         Ok(()) => Ok(()),
         Err(reason) => Err(format!(
@@ -151,77 +148,6 @@ pub fn process_video(
             output.display()
         )),
     }
-}
-
-struct TemporaryDirectory(PathBuf);
-
-impl TemporaryDirectory {
-    fn create(parent: &Path) -> Result<Self, String> {
-        use std::sync::atomic::{AtomicU64, Ordering};
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        for _ in 0..1000 {
-            let path = parent.join(format!(
-                ".czkawka-video-{}-{}",
-                std::process::id(),
-                NEXT.fetch_add(1, Ordering::Relaxed)
-            ));
-            let mut builder = fs::DirBuilder::new();
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::DirBuilderExt;
-                builder.mode(0o700);
-            }
-            match builder.create(&path) {
-                Ok(()) => return Ok(Self(path)),
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => (),
-                Err(e) => return Err(format!("Cannot create temporary directory {}: {e}", path.display())),
-            }
-        }
-        Err("Cannot allocate a temporary video directory".to_string())
-    }
-}
-
-impl Drop for TemporaryDirectory {
-    fn drop(&mut self) {
-        if let Err(e) = fs::remove_dir_all(&self.0) {
-            warn!("Cannot remove temporary video directory {}: {e}", self.0.display());
-        }
-    }
-}
-
-fn sidecar_name(original: &std::ffi::OsStr, index: usize) -> String {
-    use std::hash::{DefaultHasher, Hash, Hasher};
-
-    const MAX_COMPONENT_BYTES: usize = 255;
-    let name = original.to_string_lossy();
-    let suffix = if index == 0 { String::new() } else { format!("_{index}") };
-    let ending = format!(".czkawka_optimized{suffix}.mp4");
-    if name.len() + ending.len() <= MAX_COMPONENT_BYTES {
-        return format!("{name}{ending}");
-    }
-    // The tag distinguishes shared prefixes. Only hard_link decides whether a name is free.
-    let mut hasher = DefaultHasher::new();
-    original.hash(&mut hasher);
-    let tag = format!("_{:016x}", hasher.finish());
-    let end = name.floor_char_boundary(MAX_COMPONENT_BYTES - ending.len() - tag.len());
-    let (prefix, _) = name.split_at(end);
-    format!("{prefix}{tag}{ending}")
-}
-
-fn deliver_output(source: &Path, temp: &Path, stop_flag: &AtomicBool) -> Result<PathBuf, String> {
-    let name = source.file_name().ok_or_else(|| "Input has no filename".to_string())?;
-    for index in 0..10000 {
-        if stop_flag.load(Ordering::Relaxed) {
-            return Err(flc!("core_video_processing_stopped_by_user"));
-        }
-        let target = source.with_file_name(sidecar_name(name, index));
-        match fs::hard_link(temp, &target) {
-            Ok(()) => return Ok(target),
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => (),
-            Err(e) => return Err(format!("Cannot save output {}: {e}", target.display())),
-        }
-    }
-    Err("Cannot find an unused output filename".to_string())
 }
 
 fn is_mp4(probe: &FfProbe) -> bool {
@@ -269,13 +195,7 @@ fn compare_output(source: &Path, converted: &FfProbe) -> Result<(), String> {
     }
     let mut unmatched: Vec<_> = converted.streams.iter().collect();
     for stream in &original.streams {
-        let found = unmatched.iter().position(|candidate| {
-            stream.codec_type == candidate.codec_type
-                && (stream.codec_type.as_deref() == Some("video") || stream.codec_name == candidate.codec_name)
-                && stream.tags.as_ref().and_then(|t| t.language.as_ref())
-                    == candidate.tags.as_ref().and_then(|t| t.language.as_ref())
-                && stream.disposition == candidate.disposition
-        });
+        let found = unmatched.iter().position(|candidate| matches_stream(stream, candidate));
         match found {
             Some(index) => {
                 unmatched.remove(index);
@@ -430,7 +350,7 @@ fn run_custom_command(
     run_ffmpeg_command(command, video_path, "custom", stop_flag, temp_output)
 }
 
-fn run_ffmpeg_command(
+pub(super) fn run_ffmpeg_command(
     command: Command,
     video_path: &str,
     codec_name: &str,

@@ -115,7 +115,7 @@ fn windows_handle_metadata(path: &Path, file: &fs::File) -> io::Result<(fs::Meta
     };
 
     let mut info = BY_HANDLE_FILE_INFORMATION::default();
-    // The handle stays open and info is writable for the duration of the API call.
+    // SAFETY: The handle stays open and info is writable for the duration of the API call.
     if unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) } == 0 {
         return at(path, Err(io::Error::last_os_error()));
     }

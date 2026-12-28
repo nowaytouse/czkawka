@@ -490,7 +490,10 @@ fn exact_pixels_ignores_xmp_but_distinguishes_one_sample_and_precision() {
     assert_eq!(finder.get_information().initial_found_files, 4);
     let groups = finder.get_similar_images();
     assert_eq!(groups.len(), 1);
-    let mut files: Vec<_> = groups[0].iter().map(|entry| entry.path.clone()).collect();
+    let mut files: Vec<_> = groups[0]
+        .iter()
+        .map(|entry| entry.path.canonicalize().unwrap())
+        .collect();
     files.sort();
     assert_eq!(files, [base.canonicalize().unwrap(), tagged.canonicalize().unwrap()]);
 }

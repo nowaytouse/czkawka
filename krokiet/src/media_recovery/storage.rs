@@ -32,6 +32,12 @@ pub(super) enum Operation {
 
 impl Root {
     pub(super) fn new(path: &Path) -> io::Result<Self> {
+        if !cfg!(any(target_os = "linux", target_os = "macos")) {
+            return Err(io::Error::new(
+                io::ErrorKind::Unsupported,
+                "Secure media recovery is unavailable on this platform",
+            ));
+        }
         if !fs::symlink_metadata(path)?.is_dir() {
             return Err(io::Error::other("The root must be a regular directory, not a link"));
         }
@@ -286,7 +292,7 @@ impl Root {
     }
 }
 
-fn verify_official_jpeg(source: &mut File, expected: blake3::Hash) -> io::Result<()> {
+pub(super) fn verify_official_jpeg(source: &mut File, expected: blake3::Hash) -> io::Result<()> {
     source.rewind()?;
     let mut child = std::process::Command::new("djxl")
         .args(["-", "-", "--output_format=jpg", "--reconstruct_jpeg"])
@@ -479,6 +485,8 @@ impl Stage {
     fn new(_: &File) -> io::Result<Self> {
         unsupported()
     }
+    // The unsupported stub must keep the instance method used by the shared recovery path.
+    #[expect(clippy::unused_self)]
     fn cleanup(&self) -> io::Result<()> {
         unsupported()
     }

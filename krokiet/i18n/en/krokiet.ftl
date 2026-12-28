@@ -267,6 +267,7 @@ subsettings_videos_exact_packets = Match exact encoded media packets
 subsettings_videos_exact_packets_hint = Reads every stream packet, including audio, and compares packet order, timestamps and codec parameters. Ignores container tags and chapters. Re-encoding or remuxing can change the result.
 subsettings_images_hash_size = Hash Size
 subsettings_images_resize_algorithm = Resize Algorithm
+subsettings_images_any_size = Any file size
 subsettings_images_ignore_same_size = Ignore images with same size
 subsettings_images_only_same_size = Only show images with same size
 subsettings_images_size_ratio = Size ratio filter

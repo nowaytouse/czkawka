@@ -1,7 +1,7 @@
 import { Button, CheckBox, ComboBox, LineEdit, ScrollView, Slider, SpinBox } from "std-widgets.slint";
 import { ActiveTab } from "../globals/common.slint";
 import { DiskUsageState } from "../globals/disk_usage_state.slint";
-import { Settings } from "../globals/settings.slint";
+import { FileSizeMode, Settings } from "../globals/settings.slint";
 import { GuiState } from "../globals/gui_state.slint";
 import { TextComponent } from "settings_list.slint";
 import { Translations } from "../globals/translations.slint";
@@ -199,46 +199,38 @@ export component ToolSettings inherits ScrollView {
                 }
             }
 
-            CheckBoxWrapper {
-                text: Translations.subsettings_images_ignore_same_size_text;
-                checked <=> Settings.similar_images_sub_ignore_same_size;
-                enabled: !Settings.similar_images_sub_only_same_size;
-                toggled => {
-                    if (self.checked) {
-                        Settings.similar_images_sub_only_same_size = false;
-                    }
-                }
-            }
-
-            CheckBoxWrapper {
-                text: Translations.subsettings_images_only_same_size_text;
-                checked <=> Settings.similar_images_sub_only_same_size;
-                enabled: !Settings.similar_images_sub_ignore_same_size && !Settings.similar_images_sub_size_ratio_enabled;
-                toggled => {
-                    if (self.checked) {
-                        Settings.similar_images_sub_ignore_same_size = false;
+            ComboBox {
+                accessible-label: Translations.settings_select_group_size_text;
+                model: [
+                    Translations.subsettings_images_any_size_text,
+                    Translations.subsettings_images_ignore_same_size_text,
+                    Translations.subsettings_images_only_same_size_text,
+                ];
+                // A user selection writes current-index. Reapply subsequent preset changes.
+                private property <int> preset-index: Settings.similar_images_size_mode == FileSizeMode.Any ? 0 :
+                    Settings.similar_images_size_mode == FileSizeMode.Different ? 1 : 2;
+                current-index: self.preset-index;
+                changed preset-index => { self.current-index = self.preset-index; }
+                selected(value) => {
+                    Settings.similar_images_size_mode = self.current-index == 0 ? FileSizeMode.Any :
+                        self.current-index == 1 ? FileSizeMode.Different : FileSizeMode.Equal;
+                    if (Settings.similar_images_size_mode == FileSizeMode.Equal) {
                         Settings.similar_images_sub_size_ratio_enabled = false;
                     }
                 }
             }
 
-            if Settings.similar_images_sub_only_same_size: HintText {
+            if Settings.similar_images_size_mode == FileSizeMode.Equal: HintText {
                 width: root.hint_width;
                 hint_text: Translations.subsettings_images_only_same_size_hint_text;
             }
 
-            CheckBoxWrapper {
+            if Settings.similar_images_size_mode != FileSizeMode.Equal: CheckBoxWrapper {
                 text: Translations.subsettings_images_size_ratio_text;
                 checked <=> Settings.similar_images_sub_size_ratio_enabled;
-                enabled: !Settings.similar_images_sub_only_same_size;
-                toggled => {
-                    if (self.checked) {
-                        Settings.similar_images_sub_only_same_size = false;
-                    }
-                }
             }
 
-            if Settings.similar_images_sub_size_ratio_enabled && !Settings.similar_images_sub_only_same_size: SliderWrapper {
+            if Settings.similar_images_sub_size_ratio_enabled && Settings.similar_images_size_mode != FileSizeMode.Equal: SliderWrapper {
                 step: 0.01;
                 text: Translations.subsettings_images_max_size_ratio_text;
                 end_text: (round(Settings.similar_images_sub_size_ratio * 100) / 100) + "x";

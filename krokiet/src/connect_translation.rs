@@ -242,6 +242,7 @@ fn translate_items(app: &MainWindow) {
     translation.set_subsettings_videos_exact_packets_hint_text(flk!("subsettings_videos_exact_packets_hint").into());
     translation.set_subsettings_images_hash_size_text(flk!("subsettings_images_hash_size").into());
     translation.set_subsettings_images_resize_algorithm_text(flk!("subsettings_images_resize_algorithm").into());
+    translation.set_subsettings_images_any_size_text(flk!("subsettings_images_any_size").into());
     translation.set_subsettings_images_ignore_same_size_text(flk!("subsettings_images_ignore_same_size").into());
     translation.set_subsettings_images_only_same_size_text(flk!("subsettings_images_only_same_size").into());
     translation.set_subsettings_images_only_same_size_hint_text(flk!("subsettings_images_only_same_size_hint").into());

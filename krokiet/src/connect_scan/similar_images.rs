@@ -16,7 +16,7 @@ use rayon::prelude::*;
 use slint::{ComponentHandle, SharedString, Weak};
 
 use crate::{
-    ActiveTab, GuiState, MainWindow,
+    ActiveTab, FileSizeMode, GuiState, MainWindow,
     common::{MAX_INT_DATA_SIMILAR_IMAGES, MAX_STR_DATA_SIMILAR_IMAGES, split_u64_into_i32s},
     connect_scan::{
         MessagesData, PlainRow, RowContent, ScanData, get_dt_timestamp_string, get_text_messages, grouped_rows,
@@ -43,20 +43,19 @@ pub(crate) fn scan_similar_images(a: Weak<MainWindow>, sd: ScanData) {
                     )
                 });
 
+            let size = sd.custom_settings.similar_images_size;
             let mut params = SimilarImagesParameters::new(
                 sd.custom_settings.similar_images_sub_similarity as u32,
                 hash_size,
                 hash_alg,
                 resize_algorithm,
-                sd.custom_settings.similar_images_sub_ignore_same_size,
+                size.mode() == FileSizeMode::Different,
                 sd.custom_settings.similar_images_sub_ignore_same_resolution,
                 geometric_invariance,
             )
             .with_size_filters(
-                sd.custom_settings.similar_images_sub_only_same_size,
-                sd.custom_settings
-                    .similar_images_sub_size_ratio_enabled
-                    .then_some(sd.custom_settings.similar_images_sub_size_ratio),
+                size.mode() == FileSizeMode::Equal,
+                size.limit(sd.custom_settings.similar_images_sub_size_ratio),
             );
             let exact_pixels = sd.custom_settings.similar_images_exact_pixels;
             params.exact_pixels = exact_pixels;

@@ -107,12 +107,8 @@ pub struct SettingsCustom {
     pub similar_images_sub_geometric_invariance: String,
     #[serde(default)]
     pub similar_images_exact_pixels: bool,
-    #[serde(default)]
-    pub similar_images_sub_ignore_same_size: bool,
-    #[serde(default)]
-    pub similar_images_sub_only_same_size: bool,
-    #[serde(default)]
-    pub similar_images_sub_size_ratio_enabled: bool,
+    #[serde(flatten)]
+    pub similar_images_size: super::size_filter::SizeFilter,
     #[serde(default = "default_size_ratio")]
     pub similar_images_sub_size_ratio: f64,
     #[serde(default)]

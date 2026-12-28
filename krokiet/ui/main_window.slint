@@ -7,7 +7,7 @@ import { FolderMirrorResults } from "screens/folder_mirror_results.slint";
 import { ActiveTab, PopupRequest, ProgressToSend, SingleMainListModel } from "globals/common.slint";
 import { ActionButtons } from "screens/action_buttons.slint";
 import { Progress } from "screens/progress.slint";
-import { Settings } from "globals/settings.slint";
+import { FileSizeMode, Settings } from "globals/settings.slint";
 import { Callabler } from "globals/callabler.slint";
 import { BottomPanel } from "screens/bottom_panel.slint";
 import { GuiState } from "globals/gui_state.slint";
@@ -45,7 +45,7 @@ import { ColorPalette } from "globals/color_palette.slint";
 import { MediaRecoveryState, RecoveryRow } from "globals/media_recovery_state.slint";
 import { MediaRecoveryScreen } from "screens/media_recovery.slint";
 
-export {MediaRecoveryState, RecoveryRow, Settings, Callabler, GuiState, Translations, Palette, DiskUsageState, HelpState, FolderMirrorState, MirrorFolder}
+export {MediaRecoveryState, RecoveryRow, FileSizeMode, Settings, Callabler, GuiState, Translations, Palette, DiskUsageState, HelpState, FolderMirrorState, MirrorFolder}
 
 export component MainWindow inherits Window {
     default-font-family: "Noto Sans SC";

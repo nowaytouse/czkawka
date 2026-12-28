@@ -249,6 +249,7 @@ subsettings_videos_exact_packets = 匹配完全相同的编码媒体数据包
 subsettings_videos_exact_packets_hint = 读取所有轨道（含音频）的每个数据包，比较包内容、顺序、时间戳和编码参数。忽略容器标签和章节。重新编码或重新封装可能改变结果。
 subsettings_images_hash_size = 哈希大小
 subsettings_images_resize_algorithm = 缩放算法
+subsettings_images_any_size = 不限文件大小
 subsettings_images_ignore_same_size = 忽略大小相同的图像
 subsettings_images_only_same_size = 仅显示文件大小相同的图像
 subsettings_images_size_ratio = 文件大小比例筛选

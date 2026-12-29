@@ -238,6 +238,9 @@ export component ToolSettings inherits ScrollView {
                 maximum <=> Settings.similar_images_sub_size_ratio_max;
                 minimum <=> Settings.similar_images_sub_size_ratio_min;
                 value <=> Settings.similar_images_sub_size_ratio;
+                value_changed => {
+                    self.value = round(self.value * 100) / 100;
+                }
             }
 
             if !Settings.similar_images_exact_pixels: CheckBoxWrapper {

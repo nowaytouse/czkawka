@@ -19,6 +19,18 @@ struct SavedSize {
     similar_images_sub_size_ratio_enabled: bool,
 }
 
+// Slint stores 1.05 as a value just below 1.05. Restore decimal ticks for the inclusive
+// size comparison, without rounding off-grid values from custom presets.
+pub(super) fn ratio_from_slider(value: f32) -> f64 {
+    let ratio = f64::from(value);
+    let tick = (ratio * 100.0).round() / 100.0;
+    if (tick as f32).to_bits() == value.to_bits() {
+        tick
+    } else {
+        ratio
+    }
+}
+
 impl SizeFilter {
     pub(crate) fn new(mode: FileSizeMode, limited: bool) -> Self {
         match mode {
@@ -115,6 +127,16 @@ mod tests {
             let restored: SettingsCustom = serde_json::from_value(saved).unwrap();
             assert_eq!(restored.similar_images_size, filter);
         }
+    }
+
+    #[test]
+    fn all_slider_ticks_round_trip_without_coarsening_custom_presets() {
+        for step in 100..=1000 {
+            let expected = f64::from(step) / 100.0;
+            assert_eq!(ratio_from_slider(expected as f32), expected);
+        }
+        assert_eq!(ratio_from_slider(1.375), 1.375);
+        assert_eq!(ratio_from_slider(1.05_f32.next_down()), f64::from(1.05_f32.next_down()));
     }
 
     #[test]

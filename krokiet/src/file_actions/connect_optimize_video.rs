@@ -386,20 +386,7 @@ mod tests {
     #[cfg(any(feature = "winit_software", feature = "software"))]
     #[test]
     fn crop_uses_its_own_displayed_quality_only_when_reencoding() {
-        use std::rc::Rc;
-
-        use slint::platform::{Platform, WindowAdapter, software_renderer::MinimalSoftwareWindow};
-
-        struct Headless;
-
-        impl Platform for Headless {
-            fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
-                Ok(MinimalSoftwareWindow::new(Default::default()))
-            }
-        }
-
-        slint::platform::set_platform(Box::new(Headless)).unwrap();
-        let app = MainWindow::new().unwrap();
+        let app = crate::test_common::headless_window();
         let settings = app.global::<Settings>();
         settings.set_video_optimizer_sub_video_quality(41.);
         settings.set_popup_reencode_video_quality(33.);

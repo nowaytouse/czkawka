@@ -577,7 +577,12 @@ pub(crate) fn set_settings_to_gui(
     settings.set_similar_images_exact_pixels(custom_settings.similar_images_exact_pixels);
     settings.set_similar_images_size_mode(custom_settings.similar_images_size.mode());
     settings.set_similar_images_sub_size_ratio_enabled(custom_settings.similar_images_size.limited());
-    settings.set_similar_images_sub_size_ratio((custom_settings.similar_images_sub_size_ratio as f32).max(1.0));
+    // A larger ratio cannot exclude any pair of non-empty files. Bound it before narrowing to Slint's float.
+    settings.set_similar_images_sub_size_ratio(
+        custom_settings
+            .similar_images_sub_size_ratio
+            .clamp(1.0, u64::MAX as f64) as f32,
+    );
     settings.set_similar_images_sub_ignore_same_resolution(custom_settings.similar_images_sub_ignore_same_resolution);
     settings.set_similar_images_sub_current_similarity(
         custom_settings
@@ -888,7 +893,7 @@ pub(crate) fn collect_settings(app: &MainWindow) -> SettingsCustom {
         settings.get_similar_images_size_mode(),
         settings.get_similar_images_sub_size_ratio_enabled(),
     );
-    let similar_images_sub_size_ratio = settings.get_similar_images_sub_size_ratio() as f64;
+    let similar_images_sub_size_ratio = size_filter::ratio_from_slider(settings.get_similar_images_sub_size_ratio());
     let similar_images_sub_ignore_same_resolution = settings.get_similar_images_sub_ignore_same_resolution();
     let similar_images_sub_similarity = settings
         .get_similar_images_sub_current_similarity()

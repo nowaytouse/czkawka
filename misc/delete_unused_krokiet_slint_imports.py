@@ -19,6 +19,7 @@ collected_files = [
 for file_path in collected_files:
     with open(file_path, encoding="utf-8") as file:
         content = file.read()
+        newline = file.newlines if isinstance(file.newlines, str) else "\n"
         lines = content.splitlines()
 
     non_import_lines: list[str] = []
@@ -74,5 +75,7 @@ for file_path in collected_files:
     if len(updated_lines) > 0 and len(updated_lines[-1].strip()) > 0:
         updated_lines.append("")
 
-    with open(file_path, "w", encoding="utf-8") as file:
-        file.write("\n".join(updated_lines))
+    updated = "\n".join(updated_lines)
+    if updated != content:
+        with open(file_path, "w", encoding="utf-8", newline=newline) as file:
+            file.write(updated)

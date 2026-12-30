@@ -356,3 +356,39 @@ fn verifies_decoded_tracks_in_their_own_time_bases() {
     short.duration_ts = Some(96_000);
     assert!(!same_timing(&audio, &short, Some(12)));
 }
+
+#[test]
+fn compares_exact_display_times_in_presentation_order() {
+    let a = Stream {
+        time_base: "1/1000".into(),
+        start_pts: Some(0),
+        duration_ts: Some(300),
+        nb_frames: Some("2".into()),
+        nb_read_frames: Some("2".into()),
+        ..Stream::default()
+    };
+    let mut b = a.clone();
+    b.time_base = "1/10000000".into();
+    b.duration_ts = Some(3_000_000);
+    let source = "frame|pts=0|duration=100\nframe|pts=100|duration=200\n";
+    let good = "frame|pts=0|duration=1000000\nframe|pts=1000000|duration=2000000\n";
+    let accepts = |text: &str| equal_frames(&a, &b, source.as_bytes(), text.as_bytes()).is_some();
+    assert!(accepts(good));
+    assert!(accepts(&good.replace("0000\n", "0000|\n")));
+    assert!(accepts(&good.replace("duration=", "pkt_duration=")));
+    for invalid in [
+        good.replace("pts=1000000", "pts=1000001"),
+        good.replace("duration=2000000", "duration=1999999"),
+        good.replace("pts=1000000", "pts=N/A"),
+        good.replace("duration=1000000", "duration=0"),
+        good.replace("duration=1000000", "duration=N/A"),
+        good.lines().next().unwrap().to_string() + "\n",
+        good.replace("0000\n", "0000|error\n"),
+        format!("{good}error\n"),
+        format!("{good}{good}"),
+    ] {
+        assert!(!accepts(&invalid));
+    }
+    let reverse = "frame|pts=100|duration=200\nframe|pts=0|duration=100\n";
+    assert!(equal_frames(&a, &a, reverse.as_bytes(), reverse.as_bytes()).is_none());
+}

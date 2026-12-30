@@ -307,6 +307,133 @@ fn same_timing(before: &Stream, after: &Stream, applied_fps: Option<u32>) -> boo
     input == output
 }
 
+// Stream decoded frames in display order. A diagnostic on the shared pipe is
+// not a frame record, so an incomplete or noisy probe cannot authorize replacement.
+struct FrameProbe(std::process::Child);
+
+impl Drop for FrameProbe {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+fn frame_probe(path: &Path, index: i64) -> std::io::Result<(FrameProbe, std::io::PipeReader)> {
+    use std::process::Stdio;
+    let (reader, writer) = std::io::pipe()?;
+    let child = VideoTool::Ffprobe
+        .command()?
+        .args([
+            "-v",
+            "error",
+            "-threads",
+            "1",
+            "-select_streams",
+            &index.to_string(),
+            "-show_frames",
+            "-show_entries",
+            "frame=pts,duration,pkt_duration:frame_side_data=",
+            "-of",
+            "compact=p=1:nk=0",
+            "-i",
+        ])
+        .arg(path)
+        .stdin(Stdio::null())
+        .stderr(writer.try_clone()?)
+        .stdout(writer)
+        .spawn()?;
+    Ok((FrameProbe(child), reader))
+}
+
+fn frame_scale(stream: &Stream) -> Option<(i128, i128)> {
+    let (n, d) = stream.time_base.split_once('/')?;
+    let n = n.parse::<u32>().ok()?;
+    let d = d.parse::<u32>().ok()?;
+    (n > 0 && d > 0).then_some((i128::from(n), i128::from(d)))
+}
+
+fn next_frame(reader: &mut impl std::io::BufRead, line: &mut String) -> Option<(i64, i64)> {
+    use std::io::{BufRead, Read};
+    line.clear();
+    reader.take(128).read_line(line).ok()?;
+    let (pts, duration) = line
+        .strip_suffix('\n')?
+        .trim_end_matches('\r')
+        .strip_prefix("frame|pts=")?
+        .split_once('|')?;
+    // FFmpeg 7 emits an empty trailing field for frames with side data.
+    let duration = duration.strip_suffix('|').unwrap_or(duration);
+    let duration = duration
+        .strip_prefix("duration=")
+        .or_else(|| duration.strip_prefix("pkt_duration="))?;
+    let duration = duration.parse::<i64>().ok()?;
+    (duration > 0).then_some((pts.parse().ok()?, duration))
+}
+
+fn equal_frames(
+    before: &Stream,
+    after: &Stream,
+    mut left: impl std::io::BufRead,
+    mut right: impl std::io::BufRead,
+) -> Option<()> {
+    let (an, ad) = frame_scale(before)?;
+    let (bn, bd) = frame_scale(after)?;
+    let expected = timing(before)?.decoded;
+    if expected != timing(after)?.decoded {
+        return None;
+    }
+    let same = |a: i64, b: i64| i128::from(a) * an * bd == i128::from(b) * bn * ad;
+    let mut line = String::new();
+    let mut last = None;
+    for _ in 0..expected {
+        let (a, da) = next_frame(&mut left, &mut line)?;
+        let (b, db) = next_frame(&mut right, &mut line)?;
+        if !same(a, b) || !same(da, db) || last.is_some_and(|prev| a <= prev) {
+            return None;
+        }
+        last = Some(a);
+    }
+    (left.fill_buf().ok()?.is_empty() && right.fill_buf().ok()?.is_empty()).then_some(())
+}
+
+fn verify_frames(
+    source: &Path,
+    target: &Path,
+    before: &Stream,
+    after: &Stream,
+    stop: &Arc<AtomicBool>,
+) -> std::io::Result<()> {
+    use std::{
+        io::{BufReader, Error},
+        thread,
+        time::Duration,
+    };
+    let (mut a, left) = frame_probe(source, before.index)?;
+    let (mut b, right) = frame_probe(target, after.index)?;
+    thread::scope(|scope| {
+        let task = thread::Builder::new().spawn_scoped(scope, move || {
+            equal_frames(before, after, BufReader::new(left), BufReader::new(right))
+        })?;
+        loop {
+            if stop.load(Ordering::Relaxed) {
+                drop((a, b));
+                return Err(Error::other("Frame verification cancelled"));
+            }
+            if task.is_finished() {
+                if !matches!(task.join(), Ok(Some(()))) {
+                    return Err(Error::other("Missing or changed frame timestamps or durations"));
+                }
+                break;
+            }
+            thread::sleep(Duration::from_millis(25));
+        }
+        if !a.0.wait()?.success() || !b.0.wait()?.success() {
+            return Err(Error::other("Frame probe failed"));
+        }
+        Ok(())
+    })
+}
+
 fn verify_timing(source: &Path, target: &Path, applied_fps: Option<u32>, stop: &Arc<AtomicBool>) -> Result<(), String> {
     let original = decoded_probe(source, stop)?;
     let converted = decoded_probe(target, stop)?;
@@ -319,7 +446,11 @@ fn verify_timing(source: &Path, target: &Path, applied_fps: Option<u32>, stop: &
             .iter()
             .position(|candidate| matches_stream(stream, candidate) && same_timing(stream, candidate, applied_fps))
             .ok_or_else(|| format!("Cannot verify timing or complete decode for stream {}", stream.index))?;
-        unmatched.remove(index);
+        let candidate = unmatched.remove(index);
+        if applied_fps.is_none() && stream.codec_type.as_deref() == Some("video") {
+            verify_frames(source, target, stream, &candidate, stop)
+                .map_err(|error| format!("Cannot verify frame timing for stream {}: {error}", stream.index))?;
+        }
     }
     Ok(())
 }

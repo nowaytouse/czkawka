@@ -231,12 +231,13 @@ fn delivers_distinct_long_names_with_shared_prefix() {
 
 #[test]
 fn verifies_regular_file_identity_size_and_modification_time() {
+    let stop = AtomicBool::new(false);
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("source.mp4");
-    assert!(OriginalFile::read(dir.path()).is_err());
+    assert!(OriginalFile::read(dir.path(), &stop).is_err());
     fs::write(&path, b"original").unwrap();
     let stamp = fs::metadata(&path).unwrap().modified().unwrap();
-    let snapshot = OriginalFile::read(&path).unwrap();
+    let snapshot = OriginalFile::read(&path, &stop).unwrap();
     snapshot.ensure_unchanged(&path).unwrap();
     fs::OpenOptions::new()
         .write(true)
@@ -266,7 +267,7 @@ fn verifies_regular_file_identity_size_and_modification_time() {
     {
         let link = dir.path().join("link");
         std::os::unix::fs::symlink(&path, &link).unwrap();
-        assert!(OriginalFile::read(&link).is_err());
+        assert!(OriginalFile::read(&link, &stop).is_err());
     }
 }
 

@@ -31,7 +31,7 @@ pub fn fix_video_crop(
     check_stop(stop_flag)?;
     let original = params
         .overwrite_original
-        .then(|| OriginalFile::read(video_path))
+        .then(|| OriginalFile::read(video_path, stop_flag))
         .transpose()?;
     let source = ffprobe(video_path).map_err(|error| {
         flc!(
@@ -69,7 +69,7 @@ pub fn fix_video_crop(
     #[cfg(unix)]
     copy_permissions(video_path, &temp)?;
     if let Some(before) = original {
-        before.ensure_unchanged(video_path)?;
+        before.verify_before_replace(video_path, stop_flag)?;
         check_stop(stop_flag)?;
         fs::rename(&temp, video_path).map_err(|e| format!("Cannot replace {}: {e}", video_path.display()))?;
     } else {

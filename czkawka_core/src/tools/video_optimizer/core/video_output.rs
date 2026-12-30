@@ -10,17 +10,19 @@ use log::warn;
 use crate::{flc, helpers::ffprobe::Stream, tools::video_optimizer::VideoCroppingMechanism};
 
 #[derive(PartialEq)]
-pub(super) struct OriginalFile {
+struct FileIdentity {
     size: u64,
     modified: SystemTime,
     #[cfg(unix)]
     id: (u64, u64),
+    #[cfg(unix)]
+    changed: (i64, i64),
     #[cfg(windows)]
     id: file_id::FileId,
 }
 
-impl OriginalFile {
-    pub(super) fn read(path: &Path) -> Result<Self, String> {
+impl FileIdentity {
+    fn read(path: &Path) -> Result<Self, String> {
         #[cfg(unix)]
         use std::os::unix::fs::MetadataExt;
 
@@ -37,17 +39,74 @@ impl OriginalFile {
             modified: metadata.modified().map_err(reason)?,
             #[cfg(unix)]
             id: (metadata.dev(), metadata.ino()),
+            #[cfg(unix)]
+            changed: (metadata.ctime(), metadata.ctime_nsec()),
             #[cfg(windows)]
             id: file_id::get_file_id(path).map_err(reason)?,
         })
     }
 
-    pub(super) fn ensure_unchanged(&self, path: &Path) -> Result<(), String> {
+    fn ensure_unchanged(&self, path: &Path) -> Result<(), String> {
         if *self != Self::read(path)? {
             return Err(format!("Original video changed during processing: {}", path.display()));
         }
         Ok(())
     }
+}
+
+// File identity and timestamps alone cannot detect all same-size in-place edits.
+pub(super) struct OriginalFile {
+    identity: FileIdentity,
+    digest: blake3::Hash,
+}
+
+impl OriginalFile {
+    pub(super) fn read(path: &Path, stop: &AtomicBool) -> Result<Self, String> {
+        let identity = FileIdentity::read(path)?;
+        let digest = content_digest(path, identity.size, stop)?;
+        identity.ensure_unchanged(path)?;
+        Ok(Self { identity, digest })
+    }
+
+    pub(super) fn ensure_unchanged(&self, path: &Path) -> Result<(), String> {
+        self.identity.ensure_unchanged(path)
+    }
+
+    pub(super) fn verify_before_replace(&self, path: &Path, stop: &AtomicBool) -> Result<(), String> {
+        self.ensure_unchanged(path)?;
+        if self.digest != content_digest(path, self.identity.size, stop)? {
+            return Err(format!("Original video changed during processing: {}", path.display()));
+        }
+        self.ensure_unchanged(path)
+    }
+}
+
+fn content_digest(path: &Path, size: u64, stop: &AtomicBool) -> Result<blake3::Hash, String> {
+    use std::io::{BufRead, BufReader};
+    let reason = |e| format!("Cannot verify original video {}: {e}", path.display());
+    let file = fs::File::open(path).map_err(reason)?;
+    let mut digest = blake3::Hasher::new();
+    let mut reader = BufReader::with_capacity(256 * 1024, file);
+    let mut remaining = size;
+    loop {
+        if stop.load(Ordering::Relaxed) {
+            return Err(flc!("core_video_processing_stopped_by_user"));
+        }
+        let bytes = reader.fill_buf().map_err(reason)?;
+        let n = bytes.len();
+        if n == 0 {
+            break;
+        }
+        remaining = remaining
+            .checked_sub(n as u64)
+            .ok_or_else(|| format!("Original video changed during processing: {}", path.display()))?;
+        digest.update(bytes);
+        reader.consume(n);
+    }
+    if remaining != 0 {
+        return Err(format!("Original video changed during processing: {}", path.display()));
+    }
+    Ok(digest.finalize())
 }
 
 pub(super) struct TemporaryDirectory(pub(super) PathBuf);
@@ -163,4 +222,32 @@ pub(super) fn matches_stream(stream: &Stream, candidate: &Stream) -> bool {
         && stream.tags.as_ref().and_then(|t| t.language.as_ref())
             == candidate.tags.as_ref().and_then(|t| t.language.as_ref())
         && stream.disposition == candidate.disposition
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn detects_same_inode_same_size_edits_even_with_restored_mtime() {
+        use std::io::Write;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("clip.mp4");
+        fs::write(&path, b"original").unwrap();
+        let stop = AtomicBool::new(false);
+        let stamp = fs::metadata(&path).unwrap().modified().unwrap();
+        let before = OriginalFile::read(&path, &stop).unwrap();
+        before.verify_before_replace(&path, &stop).unwrap();
+        let mut file = fs::OpenOptions::new().write(true).open(&path).unwrap();
+        file.write_all(b"replaced").unwrap();
+        file.set_modified(stamp).unwrap();
+        drop(file);
+        assert!(before.verify_before_replace(&path, &stop).is_err());
+        // Simulate a filesystem whose metadata has not changed at its time resolution.
+        let same_metadata = OriginalFile {
+            identity: FileIdentity::read(&path).unwrap(),
+            digest: before.digest,
+        };
+        assert!(same_metadata.verify_before_replace(&path, &stop).is_err());
+        assert!(OriginalFile::read(&path, &AtomicBool::new(true)).is_err());
+    }
 }

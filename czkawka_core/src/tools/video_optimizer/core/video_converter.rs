@@ -82,7 +82,7 @@ pub fn process_video(
     let source = Path::new(video_path);
     let original = params
         .overwrite_original
-        .then(|| OriginalFile::read(source))
+        .then(|| OriginalFile::read(source, stop_flag))
         .transpose()?;
     let temp_dir = TemporaryDirectory::create(source.parent().unwrap_or_else(|| Path::new(".")))?;
     let temp_output = temp_dir.0.join("output.mp4");
@@ -144,7 +144,10 @@ pub fn process_video(
     if let Some(original) = original
         && comparison.is_ok()
     {
-        original.ensure_unchanged(source)?;
+        original.verify_before_replace(source, stop_flag)?;
+        if stop_flag.load(Ordering::Relaxed) {
+            return Err(flc!("core_video_processing_stopped_by_user"));
+        }
         fs::rename(&temp_output, video_path).map_err(|e| {
             let _ = fs::remove_file(&temp_output);
             flc!(

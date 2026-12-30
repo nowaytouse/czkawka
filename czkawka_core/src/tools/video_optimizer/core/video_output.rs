@@ -2,11 +2,53 @@ use std::{
     fs,
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
+    time::SystemTime,
 };
 
 use log::warn;
 
 use crate::{flc, helpers::ffprobe::Stream, tools::video_optimizer::VideoCroppingMechanism};
+
+#[derive(PartialEq)]
+pub(super) struct OriginalFile {
+    size: u64,
+    modified: SystemTime,
+    #[cfg(unix)]
+    id: (u64, u64),
+    #[cfg(windows)]
+    id: file_id::FileId,
+}
+
+impl OriginalFile {
+    pub(super) fn read(path: &Path) -> Result<Self, String> {
+        #[cfg(unix)]
+        use std::os::unix::fs::MetadataExt;
+
+        let reason = |e| format!("Cannot identify original video {}: {e}", path.display());
+        let metadata = fs::symlink_metadata(path).map_err(reason)?;
+        if !metadata.is_file() {
+            return Err(format!("Cannot replace a non-regular video file: {}", path.display()));
+        }
+        #[cfg(not(any(unix, windows)))]
+        return Err("Cannot verify original file identity on this platform".into());
+        #[cfg(any(unix, windows))]
+        Ok(Self {
+            size: metadata.len(),
+            modified: metadata.modified().map_err(reason)?,
+            #[cfg(unix)]
+            id: (metadata.dev(), metadata.ino()),
+            #[cfg(windows)]
+            id: file_id::get_file_id(path).map_err(reason)?,
+        })
+    }
+
+    pub(super) fn ensure_unchanged(&self, path: &Path) -> Result<(), String> {
+        if *self != Self::read(path)? {
+            return Err(format!("Original video changed during processing: {}", path.display()));
+        }
+        Ok(())
+    }
+}
 
 pub(super) struct TemporaryDirectory(pub(super) PathBuf);
 

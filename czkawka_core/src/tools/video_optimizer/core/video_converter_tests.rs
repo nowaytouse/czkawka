@@ -228,3 +228,82 @@ fn delivers_distinct_long_names_with_shared_prefix() {
     assert_eq!(fs::read(&a).unwrap(), b"original a");
     assert_eq!(fs::read(&b).unwrap(), b"original b");
 }
+
+#[test]
+fn verifies_regular_file_identity_size_and_modification_time() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("source.mp4");
+    assert!(OriginalFile::read(dir.path()).is_err());
+    fs::write(&path, b"original").unwrap();
+    let stamp = fs::metadata(&path).unwrap().modified().unwrap();
+    let snapshot = OriginalFile::read(&path).unwrap();
+    snapshot.ensure_unchanged(&path).unwrap();
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_modified(std::time::UNIX_EPOCH)
+        .unwrap();
+    assert!(snapshot.ensure_unchanged(&path).is_err());
+    fs::write(&path, b"longer original").unwrap();
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_modified(stamp)
+        .unwrap();
+    assert!(snapshot.ensure_unchanged(&path).is_err());
+    fs::rename(&path, dir.path().join("old")).unwrap();
+    fs::write(&path, b"replaced").unwrap();
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_modified(stamp)
+        .unwrap();
+    assert!(snapshot.ensure_unchanged(&path).is_err());
+    #[cfg(unix)]
+    {
+        let link = dir.path().join("link");
+        std::os::unix::fs::symlink(&path, &link).unwrap();
+        assert!(OriginalFile::read(&link).is_err());
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn refuses_an_equal_size_and_time_replacement_during_encoding() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("input.mp4");
+    let script = dir.path().join("replace");
+    fs::write(&input, b"original").unwrap();
+    fs::write(
+        &script,
+        r#"#!/bin/sh
+set -e
+cp "$1" "$3"
+printf replaced > "$1.new"
+touch -r "$1" "$1.new"
+mv "$1.new" "$1"
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+    let params = VideoTranscodeFixParams {
+        codec: VideoCodec::H264,
+        hardware_encoder: HardwareEncoder::None,
+        quality: 23,
+        fail_if_not_smaller: false,
+        overwrite_original: true,
+        max_dimensions: None,
+        max_fps: None,
+        noise_reduction: NoiseReductionMethod::None,
+        noise_reduction_strength: 0,
+        custom_ffmpeg_command: Some(format!("{} {{PATH}}", script.display())),
+    };
+    let error = process_video(&Arc::new(AtomicBool::new(false)), input.to_str().unwrap(), 8, &params).unwrap_err();
+    assert!(error.contains("Original video changed"), "{error}");
+    assert_eq!(fs::read(input).unwrap(), b"replaced");
+}

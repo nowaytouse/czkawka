@@ -12,7 +12,7 @@ use log::{error, warn};
 
 #[cfg(unix)]
 use super::video_output::copy_permissions;
-use super::video_output::{Sidecar, TemporaryDirectory, matches_stream};
+use super::video_output::{OriginalFile, Sidecar, TemporaryDirectory, matches_stream};
 use crate::{
     common::{
         ffmpeg_utils::{VideoTool, find_vaapi_device},
@@ -80,6 +80,10 @@ pub fn process_video(
     params: &VideoTranscodeFixParams,
 ) -> Result<(), String> {
     let source = Path::new(video_path);
+    let original = params
+        .overwrite_original
+        .then(|| OriginalFile::read(source))
+        .transpose()?;
     let temp_dir = TemporaryDirectory::create(source.parent().unwrap_or_else(|| Path::new(".")))?;
     let temp_output = temp_dir.0.join("output.mp4");
 
@@ -89,6 +93,9 @@ pub fn process_video(
         run_standard_command(params, video_path, &temp_output, stop_flag)?;
     }
 
+    if let Some(original) = &original {
+        original.ensure_unchanged(source)?;
+    }
     let metadata = fs::symlink_metadata(&temp_output).map_err(|e| {
         let _ = fs::remove_file(&temp_output);
         flc!(
@@ -128,7 +135,10 @@ pub fn process_video(
     if stop_flag.load(Ordering::Relaxed) {
         return Err(flc!("core_video_processing_stopped_by_user"));
     }
-    if params.overwrite_original && comparison.is_ok() {
+    if let Some(original) = original
+        && comparison.is_ok()
+    {
+        original.ensure_unchanged(source)?;
         fs::rename(&temp_output, video_path).map_err(|e| {
             let _ = fs::remove_file(&temp_output);
             flc!(

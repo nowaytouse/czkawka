@@ -16,50 +16,46 @@ use rayon::prelude::*;
 use slint::{ComponentHandle, SharedString, Weak};
 
 use crate::{
-    ActiveTab, GuiState, MainWindow,
+    ActiveTab, FileSizeMode, GuiState, MainWindow,
     common::{MAX_INT_DATA_SIMILAR_IMAGES, MAX_STR_DATA_SIMILAR_IMAGES, split_u64_into_i32s},
     connect_scan::{
         MessagesData, PlainRow, RowContent, ScanData, get_dt_timestamp_string, get_text_messages, grouped_rows,
         reset_selection_at_end, rows_into_model, set_common_settings,
     },
     flk,
+    settings::model::{ComboBoxItems, SettingsCustom},
 };
+
+fn parameters(settings: &SettingsCustom, combo: &ComboBoxItems) -> SimilarImagesParameters {
+    let hash_size: u16 = settings
+        .similar_images_sub_hash_size
+        .parse()
+        .unwrap_or_else(|_| panic!("Cannot parse hash size {}", settings.similar_images_sub_hash_size));
+    let size = settings.similar_images_size;
+    let mut params = SimilarImagesParameters::new(
+        settings.similar_images_sub_similarity as u32,
+        hash_size,
+        combo.image_hash_alg.value,
+        combo.resize_algorithm.value,
+        size.mode() == FileSizeMode::Different,
+        settings.similar_images_sub_ignore_same_resolution,
+        combo.image_geometric_invariance.value,
+    )
+    .with_size_filters(
+        size.mode() == FileSizeMode::Equal,
+        size.limit(settings.similar_images_sub_size_ratio),
+    );
+    params.exact_pixels = settings.similar_images_exact_pixels;
+    params
+}
 
 pub(crate) fn scan_similar_images(a: Weak<MainWindow>, sd: ScanData) {
     thread::Builder::new()
         .stack_size(DEFAULT_THREAD_SIZE)
         .spawn(move || {
-            let hash_alg = sd.combo_box_items.image_hash_alg.value;
-            let resize_algorithm = sd.combo_box_items.resize_algorithm.value;
-            let geometric_invariance = sd.combo_box_items.image_geometric_invariance.value;
-            let hash_size: u16 = sd
-                .custom_settings
-                .similar_images_sub_hash_size
-                .parse()
-                .unwrap_or_else(|_| {
-                    panic!(
-                        "Cannot parse hash size {}",
-                        sd.custom_settings.similar_images_sub_hash_size
-                    )
-                });
-
-            let mut params = SimilarImagesParameters::new(
-                sd.custom_settings.similar_images_sub_similarity as u32,
-                hash_size,
-                hash_alg,
-                resize_algorithm,
-                sd.custom_settings.similar_images_sub_ignore_same_size,
-                sd.custom_settings.similar_images_sub_ignore_same_resolution,
-                geometric_invariance,
-            )
-            .with_size_filters(
-                sd.custom_settings.similar_images_sub_only_same_size,
-                sd.custom_settings
-                    .similar_images_sub_size_ratio_enabled
-                    .then_some(sd.custom_settings.similar_images_sub_size_ratio),
-            );
-            let exact_pixels = sd.custom_settings.similar_images_exact_pixels;
-            params.exact_pixels = exact_pixels;
+            let params = parameters(&sd.custom_settings, &sd.combo_box_items);
+            let hash_size = params.hash_size;
+            let exact_pixels = params.exact_pixels;
             let mut tool = SimilarImages::new(params);
 
             set_common_settings(&mut tool, &sd.custom_settings, &sd.stop_flag);
@@ -208,6 +204,83 @@ mod tests {
         ImagesEntry, MAX_INT_DATA_SIMILAR_IMAGES, MAX_STR_DATA_SIMILAR_IMAGES, format_size_exact,
         prepare_data_model_similar_images,
     };
+
+    #[cfg(any(feature = "winit_software", feature = "software"))]
+    #[test]
+    fn displayed_size_ratio_includes_the_boundary_but_not_one_more_byte() {
+        use std::{
+            fs,
+            sync::{Arc, atomic::AtomicBool},
+        };
+
+        use czkawka_core::{
+            common::{tool_data::CommonData, traits::Search},
+            tools::similar_images::SimilarImages,
+        };
+        use image::{RgbImage, codecs::jpeg::JpegEncoder};
+
+        use crate::settings::{
+            collect_combo_box_settings, collect_settings,
+            model::{BasicSettings, SettingsCustom},
+            set_settings_to_gui,
+        };
+
+        let app = crate::test_common::headless_window();
+        crate::zeroing_all_models(&app);
+        crate::set_initial_gui_info::set_initial_gui_infos(&app);
+
+        let mut jpeg = Vec::new();
+        JpegEncoder::new(&mut jpeg)
+            .encode_image(&RgbImage::new(16, 16))
+            .unwrap();
+        // Vary the JPEG comment, keeping the decoded pixels identical.
+        let temp = tempfile::tempdir().unwrap();
+        let save = |name, bytes: usize| {
+            let mut tagged = vec![0xff, 0xd8, 0xff, 0xfe];
+            tagged.extend_from_slice(&u16::try_from(bytes - jpeg.len() - 2).unwrap().to_be_bytes());
+            tagged.resize(bytes - jpeg.len() + 2, b'x');
+            tagged.extend_from_slice(&jpeg[2..]);
+            fs::write(temp.path().join(name), tagged).unwrap();
+        };
+        save("small.jpg", 10_000);
+
+        let mut preset: SettingsCustom = serde_json::from_value(serde_json::json!({
+            "similar_images_exact_pixels": true,
+            "similar_images_sub_size_ratio_enabled": true,
+            "included_paths": [temp.path()],
+        }))
+        .unwrap();
+        for (ratio, maximum) in [
+            (preset.similar_images_sub_size_ratio, 10_500),
+            (1.3, 13_000),
+            (1.375, 13_750),
+        ] {
+            preset.similar_images_sub_size_ratio = ratio;
+            set_settings_to_gui(&app, &preset, &BasicSettings::default(), None);
+            let saved = collect_settings(&app);
+            assert_eq!(saved.included_paths, [temp.path().to_path_buf()]);
+            let combo = collect_combo_box_settings(&app);
+            for bytes in [maximum, maximum + 1] {
+                save("large.jpg", bytes);
+                let mut finder = SimilarImages::new(super::parameters(&saved, &combo));
+                finder.set_included_paths(saved.included_paths.clone());
+                finder.set_minimal_file_size(1);
+                finder.set_use_cache(false);
+                finder.search(&Arc::new(AtomicBool::new(false)), None);
+                assert_eq!(finder.get_information().initial_found_files, 2);
+                assert_eq!(
+                    finder.get_similar_images().len(),
+                    usize::from(bytes == maximum),
+                    "limit {ratio}, size {bytes}"
+                );
+            }
+            assert_eq!(saved.similar_images_sub_size_ratio, ratio);
+        }
+        preset.similar_images_sub_size_ratio = 1e100;
+        set_settings_to_gui(&app, &preset, &BasicSettings::default(), None);
+        let params = super::parameters(&collect_settings(&app), &collect_combo_box_settings(&app));
+        assert!(params.size_ratio_enabled && params.size_ratio.is_finite());
+    }
 
     #[test]
     fn exact_size_formatting_preserves_remainder() {

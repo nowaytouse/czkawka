@@ -41,28 +41,15 @@ or to accept a byte mismatch.
 
 ## Synthetic LF Smoothing Regression
 
-`crates/foundation/tests/fixtures/synthetic_jpeg_lfs1.{jpg,jxl}.fixture` contains
-only a generated 64-by-48 color gradient, with profiles/comments stripped. It was
-created using ImageMagick 7.1.2-35 Q16-HDRI (`a0c4bf729`) and official cjxl/djxl
-0.13.0 (`777e88f4`):
+The fork's fixtures in `krokiet/tests/fixtures/gradient-q55-s0*` are a synthetic
+512 x 385 progressive 4:4:4 JPEG (quality 55) and two JPEG XL archives encoded
+with cjxl 0.13.0 (default LF smoothing and explicitly disabled). Both must
+reconstruct the complete original JPEG. In the portable 0.12.0 matrix the
+default archive decoded with exit status zero but different JPEG bytes.
+The disabled variant matched. Verify the exact output bytes with the installed decoder.
 
-```sh
-magick -size 64x48 'gradient:#112244-#eecc88' -depth 8 \
-  -sampling-factor 1x1 -interlace none -quality 90 -strip source.jpg
-cjxl source.jpg archive.jxl --lossless_jpeg=1 --effort=7 \
-  --num_threads=1 --jpeg_reconstruction_lfs=1
-djxl --reconstruct_jpeg --num_threads=1 archive.jxl reconstructed.jpg
-cmp source.jpg reconstructed.jpg
-```
-
-The official reconstruction compared equal. The JPEG SHA-256 is
-`55bdb8445e44d5e7f3545576da73a6850de5f390c9bdb43607f7d2465cfa2a99`;
-the JXL SHA-256 is
-`c342f3579c52a42d6aa78566ab1ca87aae99c97be1b140d644db13a23aacfbb7`.
-The library regression requires the real frame's smoothing flag to be enabled,
-checks complete independent reconstruction against that synthetic JPEG, and
-rejects a JPEG with appended bytes. The fixed fixture keeps this regression
-independent of the CI encoder's support for the newer command-line flag.
+Run `cargo test --locked -p krokiet verifies_decoder_bytes_for_both_lf_modes`.
+Original JPEG SHA-256: `527598c88b3a6bf83fb933b7f6ccd2ee0d705c3d2085bfbd2eab7a6fc4202840`.
 
 This patch preserves independent full-byte JPEG reconstruction verification.
 Remove the local override only after an upstream fix passes the same progressive

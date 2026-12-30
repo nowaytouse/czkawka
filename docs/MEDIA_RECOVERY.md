@@ -17,7 +17,7 @@ Detection is evidence-based. Files without recognized declarations, unsupported 
 
 ## Restore JPEG from JXL
 
-Select a JXL or a directory of JXL files. Only JPEGs with valid reconstruction data can be restored. Krokiet reconstructs the original JPEG byte stream during the preview and verifies the saved JPEG against that BLAKE3 fingerprint. No pixel re-encoding is available. A pixel-only JXL, even a lossless one, cannot supply the original JPEG. A known original or earlier checksum is still needed to prove provenance.
+Select a JXL or a directory of JXL files. Only JPEGs with valid reconstruction data can be restored. Krokiet reconstructs the original JPEG byte stream during the preview and verifies the saved JPEG against that BLAKE3 fingerprint. Before publishing, Krokiet also requires `djxl` on the executable search path and compares its independently reconstructed JPEG against the preview fingerprint. `djxl` must support `--reconstruct_jpeg`; if it is missing, unsupported or disagrees, the output is not published and the source remains intact. No pixel re-encoding is available. A pixel-only JXL, even a lossless one, cannot supply the original JPEG. A known original or earlier checksum is still needed to prove provenance.
 
 The original JPEG's metadata, comments, profiles and application segments remain part of its bytes. JPEG XL data added later remains in the untouched JXL. Same-name XMP sidecars can be selected separately, retaining their own names. Restoration does not inject new tags into the JPEG or delete the JXL.
 

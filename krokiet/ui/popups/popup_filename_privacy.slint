@@ -1,67 +1,58 @@
-import { Button, ComboBox } from "std-widgets.slint";
-import { PopupBase } from "../components/popup_base.slint";
+import { ComboBox, ScrollView } from "std-widgets.slint";
+import { PopupBase, PopupFrame } from "../components/popup_base.slint";
+import { PopupCenteredText } from "../components/popup_centered_text.slint";
 import { Callabler } from "../globals/callabler.slint";
-import { ColorPalette } from "../globals/color_palette.slint";
 import { GuiState } from "../globals/gui_state.slint";
-import { FontSizes } from "../globals/fonts.slint";
 import { Translations } from "../globals/translations.slint";
 
 export component PopupFilenamePrivacy inherits Rectangle {
     callback show_popup();
-    popup := PopupBase {
-        width: min(560px, root.width - 20px);
-        x: (root.width - self.width) / 2;
-        y: max(0px, (root.height - self.height) / 2);
+
+    popup_window := PopupBase {
+        width: min(500px, root.width - 20px);
+        x: round(((root.width - self.width) / 2.0) / 1px) * 1px;
+        y: round(((root.height - self.height) / 2.0) / 1px) * 1px;
         title_text: Translations.privacy_title_text;
         ok_text: Translations.privacy_choose_text;
+
         VerticalLayout {
-            padding: 12px;
+            padding: 10px;
             spacing: 8px;
             mode := ComboBox {
                 model: [Translations.privacy_hide_text, Translations.privacy_restore_text];
             }
-            Text {
+            PopupCenteredText {
+                width: popup_window.width - 24px;
                 text: mode.current_index == 0 ? Translations.privacy_hide_hint_text : Translations.privacy_restore_hint_text;
-                wrap: word-wrap;
-                font-size: FontSizes.normal;
             }
         }
+
         ok_clicked => { Callabler.filename_privacy(mode.current_index == 1); }
     }
-    show_popup() => { popup.show(); }
+
+    show_popup() => { popup_window.show(); }
 }
 
-export component FilenamePrivacyNotice inherits Rectangle {
-    background: ColorPalette.popup_background;
-    border-color: ColorPalette.popup_border_color;
-    border-radius: 12px;
-    border-width: 1px;
-    preferred-height: contents.preferred-height;
-    contents := VerticalLayout {
-        padding: 16px;
-        spacing: 12px;
-        Text {
-            text: Translations.privacy_title_text;
-            font-size: FontSizes.header;
-        }
-        Text {
+export component FilenamePrivacyNotice inherits PopupFrame {
+    title_text: Translations.privacy_title_text;
+    preferred-height: root.contents_height;
+    show_cancel_button: GuiState.privacy_confirming;
+    ok_clicked => { Callabler.filename_privacy_answer(GuiState.privacy_confirming); }
+    cancel_clicked => { Callabler.filename_privacy_answer(false); }
+
+    ScrollView {
+        content-width: self.visible-width;
+        content-height: message.preferred-height + 20px;
+        preferred-height: min(170px, max(64px, message.preferred-height + 20px));
+        message := PopupCenteredText {
+            width: root.width - 40px;
+            x: 10px;
+            y: max(10px, (parent.height - self.preferred-height) / 2);
+            height: self.preferred-height;
+            wrap: TextWrap.char-wrap;
             text: GuiState.privacy_message;
-            wrap: word-wrap;
-            font-size: FontSizes.normal;
-        }
-        HorizontalLayout {
-            spacing: 8px;
-            Rectangle { }
-            dismiss := Button {
-                text: GuiState.privacy_confirming ? Translations.cancel_button_text : Translations.ok_button_text;
-                clicked => { Callabler.filename_privacy_answer(false); }
-            }
-            if GuiState.privacy_confirming: Button {
-                text: Translations.ok_button_text;
-                primary: true;
-                clicked => { Callabler.filename_privacy_answer(true); }
-            }
         }
     }
-    init => { dismiss.focus(); }
+
+    init => { root.focus_dismiss(); }
 }

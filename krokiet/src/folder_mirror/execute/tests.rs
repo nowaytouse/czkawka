@@ -130,7 +130,14 @@ fn trash_rejection_keeps_the_entire_batch_and_journal_recoverable() {
     .unwrap();
     assert!(error.to_string().contains(retained.to_str().unwrap()));
     assert_eq!(fs::read_to_string(retained.join("extra")).unwrap(), "recover");
-    assert!(retained.parent().unwrap().join("plan.json").is_file());
+    let journal_dir = retained.parent().unwrap();
+    assert!(
+        error
+            .to_string()
+            .contains(&format!(r#"Check "{}" for"#, journal_dir.display()))
+    );
+    assert!(journal_dir.join("plan.json").is_file());
+    assert!(journal_dir.join("completed.jsonl").is_file());
 }
 
 #[test]

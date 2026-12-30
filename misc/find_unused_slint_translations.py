@@ -58,20 +58,9 @@ if len(sys.argv) < 2:
 
 folder = sys.argv[1]
 
-# Support both krokiet (connect_translation.rs) and cedinia (translations.rs)
-translation_rs_candidates = [
-    f"{folder}/src/connect_translation.rs",
-    f"{folder}/src/translations.rs",
-]
-rust_translation_file = None
-for candidate in translation_rs_candidates:
-    if os.path.exists(candidate):
-        rust_translation_file = candidate
-        break
-
-if rust_translation_file is None:
-    print(f"Error: Could not find a translation Rust file in {folder}/src/ (tried: {translation_rs_candidates})")
-    sys.exit(1)
+rust_translation_file = f"{folder}/src/connect_translation.rs"
+if not os.path.isfile(rust_translation_file):
+    sys.exit(f"Error: {rust_translation_file} not found")
 
 rust_translation_content = open(rust_translation_file, encoding="utf-8").read()
 

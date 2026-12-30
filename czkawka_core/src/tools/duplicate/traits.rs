@@ -539,9 +539,13 @@ impl CommonData for DuplicateFinder {
         self.get_params().check_method
     }
     fn found_any_items(&self) -> bool {
-        self.get_information().number_of_duplicated_files_by_hash > 0
-            || self.get_information().number_of_duplicated_files_by_name > 0
-            || self.get_information().number_of_duplicated_files_by_size > 0
-            || self.get_information().number_of_duplicated_files_by_size_name > 0
+        // Equal sizes are only candidates during a hash scan.
+        match self.get_params().check_method {
+            CheckingMethod::Hash => self.information.number_of_duplicated_files_by_hash > 0,
+            CheckingMethod::Name => self.information.number_of_duplicated_files_by_name > 0,
+            CheckingMethod::Size => self.information.number_of_duplicated_files_by_size > 0,
+            CheckingMethod::SizeName => self.information.number_of_duplicated_files_by_size_name > 0,
+            _ => false,
+        }
     }
 }

@@ -735,7 +735,6 @@ Paths depend on the `cache_name` and `config_name` strings passed to `set_config
 |----------|-------------|---------------|
 | Krokiet | `"Czkawka"` | `"Krokiet"` |
 | CLI | `"Czkawka"` | `"Czkawka"` |
-| Cedinia | `"cedinia"` | `"cedinia"` |
 
 Resulting paths (Linux example, using `directories_next::ProjectDirs`):
 - Cache `"Czkawka"` → `~/.cache/czkawka/`

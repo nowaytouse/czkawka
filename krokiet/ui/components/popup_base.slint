@@ -4,84 +4,104 @@ import { ColorPalette } from "../globals/color_palette.slint";
 import { Translations } from "../globals/translations.slint";
 import { FontSizes } from "../globals/fonts.slint";
 
-export component PopupBase inherits PopupWindow {
-    in-out property <string> title_text: "TODO - needs to be changed";
+// Blocking in-window notices share the dialog frame without opening a second modal.
+export component PopupFrame inherits Rectangle {
+    in-out property <string> title_text;
     in-out property <string> ok_text: Translations.ok_button_text;
     in-out property <string> cancel_text: Translations.cancel_button_text;
     in-out property <bool> enabled_ok_button: true;
     in-out property <bool> show_cancel_button: true;
+
+    callback ok_clicked();
+    callback cancel_clicked();
+
+    public function focus_dismiss() {
+        if (root.show_cancel_button) {
+            cancel.focus();
+        } else {
+            ok.focus();
+        }
+    }
+
+    out property <length> contents_height: vlayout.preferred-height;
+    border-radius: 10px;
+    border-color: ColorPalette.popup_border_color;
+    border-width: 2px;
+    background: ColorPalette.popup_background;
+
+    vlayout := VerticalLayout {
+        padding: 2px;
+        Rectangle {
+            background: ColorPalette.popup_background_title_line;
+            border-top-left-radius: 8px;
+            border-top-right-radius: 8px;
+
+            Text {
+                vertical-stretch: 0.0;
+                min-height: 30px;
+                text: root.title_text;
+                vertical-alignment: center;
+                horizontal-alignment: center;
+                font-size: FontSizes.normal;
+            }
+        }
+
+        @children
+
+        Rectangle {
+            background: ColorPalette.popup_background_footer;
+            border-bottom-left-radius: 8px;
+            border-bottom-right-radius: 8px;
+
+            HorizontalLayout {
+                padding: 10px;
+                ok := Button {
+                    enabled: root.enabled_ok_button;
+                    text: root.ok_text;
+                    primary: true;
+                    clicked => { root.ok_clicked(); }
+                }
+
+                Rectangle { }
+
+                cancel := Button {
+                    visible: root.show_cancel_button;
+                    text: root.cancel_text;
+                    clicked => { root.cancel_clicked(); }
+                }
+            }
+        }
+    }
+}
+
+export component PopupBase inherits PopupWindow {
+    in-out property <string> title_text <=> frame.title_text;
+    in-out property <string> ok_text <=> frame.ok_text;
+    in-out property <string> cancel_text <=> frame.cancel_text;
+    in-out property <bool> enabled_ok_button <=> frame.enabled_ok_button;
+    in-out property <bool> show_cancel_button <=> frame.show_cancel_button;
     in property <length> popup_min_height: 0px;
 
     callback ok_clicked();
     callback cancel_clicked();
 
-    height: max(popup_min_height, vlayout.preferred-height);
+    height: max(popup_min_height, frame.contents_height);
     close-policy: PopupClosePolicy.no-auto-close;
     PopupBackdrop { }
 
-    rect := Rectangle {
+    frame := PopupFrame {
         width: parent.width;
         height: parent.height;
-        border-radius: 14px;
-        border-color: ColorPalette.popup_border_color;
-        border-width: 1px;
-        background: ColorPalette.popup_background;
-        drop-shadow-blur: 20px;
-        drop-shadow-color: ColorPalette.popup_border_color.with-alpha(0.45);
-        clip: true;
-        vlayout := VerticalLayout {
-            padding: 2px;
-            Rectangle {
-                background: ColorPalette.popup_background_title_line;
-                border-top-left-radius: 8px;
-                border-top-right-radius: 8px;
+        @children
 
-                Text {
-                    vertical-stretch: 0.0;
-                    min-height: 36px;
-                    text <=> title_text;
-                    vertical-alignment: center;
-                    horizontal-alignment: center;
-                    font-size: FontSizes.normal;
-                    font-weight: FontSizes.bold_weight;
-                }
-                Rectangle {
-                    y: parent.height - 1px;
-                    width: parent.width;
-                    height: 1px;
-                    background: ColorPalette.popup_background_border;
-                }
-            }
+        ok_clicked => {
+            root.close();
+            root.ok_clicked();
+        }
 
-            @children
-
-            Rectangle {
-                background: ColorPalette.popup_background_footer;
-                border-bottom-left-radius: 8px;
-                border-bottom-right-radius: 8px;
-
-                HorizontalLayout {
-                    padding: 10px;
-                    Button {
-                        enabled <=> enabled_ok_button;
-                        text: root.ok_text;
-                        primary: true;
-                        clicked => {
-                            root.close();
-                            ok_clicked();
-                        }
-                    }
-
-                    Rectangle { }
-
-                    if show_cancel_button: Button {
-                        text: root.cancel_text;
-                        clicked => {
-                            root.close();
-                        }
-                    }
-                }
-            }
+        cancel_clicked => {
+            root.close();
+            root.cancel_clicked();
         }
     }
 }

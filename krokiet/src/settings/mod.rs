@@ -1,6 +1,7 @@
 pub(crate) mod combo_box;
 pub(crate) mod disk_usage;
 pub(crate) mod model;
+mod size_filter;
 
 use std::{
     cmp::{max, min},
@@ -574,14 +575,14 @@ pub(crate) fn set_settings_to_gui(
     set_combobox_custom_settings_items(&settings, custom_settings);
 
     settings.set_similar_images_exact_pixels(custom_settings.similar_images_exact_pixels);
-    settings.set_similar_images_sub_ignore_same_size(custom_settings.similar_images_sub_ignore_same_size);
-    let only_same_size =
-        custom_settings.similar_images_sub_only_same_size && !custom_settings.similar_images_sub_ignore_same_size;
-    settings.set_similar_images_sub_only_same_size(only_same_size);
-    settings.set_similar_images_sub_size_ratio_enabled(
-        custom_settings.similar_images_sub_size_ratio_enabled && !only_same_size,
+    settings.set_similar_images_size_mode(custom_settings.similar_images_size.mode());
+    settings.set_similar_images_sub_size_ratio_enabled(custom_settings.similar_images_size.limited());
+    // A larger ratio cannot exclude any pair of non-empty files. Bound it before narrowing to Slint's float.
+    settings.set_similar_images_sub_size_ratio(
+        custom_settings
+            .similar_images_sub_size_ratio
+            .clamp(1.0, u64::MAX as f64) as f32,
     );
-    settings.set_similar_images_sub_size_ratio((custom_settings.similar_images_sub_size_ratio as f32).max(1.0));
     settings.set_similar_images_sub_ignore_same_resolution(custom_settings.similar_images_sub_ignore_same_resolution);
     settings.set_similar_images_sub_current_similarity(
         custom_settings
@@ -888,10 +889,11 @@ pub(crate) fn collect_settings(app: &MainWindow) -> SettingsCustom {
     let similar_images_sub_hash_alg = combo_box_items.image_hash_alg.config_name.clone();
     let similar_images_sub_resize_algorithm = combo_box_items.resize_algorithm.config_name.clone();
     let similar_images_sub_geometric_invariance = combo_box_items.image_geometric_invariance.config_name.clone();
-    let similar_images_sub_ignore_same_size = settings.get_similar_images_sub_ignore_same_size();
-    let similar_images_sub_only_same_size = settings.get_similar_images_sub_only_same_size();
-    let similar_images_sub_size_ratio_enabled = settings.get_similar_images_sub_size_ratio_enabled();
-    let similar_images_sub_size_ratio = settings.get_similar_images_sub_size_ratio() as f64;
+    let similar_images_size = size_filter::SizeFilter::new(
+        settings.get_similar_images_size_mode(),
+        settings.get_similar_images_sub_size_ratio_enabled(),
+    );
+    let similar_images_sub_size_ratio = size_filter::ratio_from_slider(settings.get_similar_images_sub_size_ratio());
     let similar_images_sub_ignore_same_resolution = settings.get_similar_images_sub_ignore_same_resolution();
     let similar_images_sub_similarity = settings
         .get_similar_images_sub_current_similarity()
@@ -1101,9 +1103,7 @@ pub(crate) fn collect_settings(app: &MainWindow) -> SettingsCustom {
         similar_images_sub_resize_algorithm,
         similar_images_sub_geometric_invariance,
         similar_images_exact_pixels: settings.get_similar_images_exact_pixels(),
-        similar_images_sub_ignore_same_size,
-        similar_images_sub_only_same_size,
-        similar_images_sub_size_ratio_enabled,
+        similar_images_size,
         similar_images_sub_size_ratio,
         similar_images_sub_ignore_same_resolution,
         similar_images_sub_similarity,

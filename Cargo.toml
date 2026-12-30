@@ -2,7 +2,6 @@
 members = [
     "czkawka_core",
     "czkawka_cli",
-    "cedinia",
     "krokiet",
 ]
 exclude = [
@@ -27,9 +26,6 @@ slint-build = "~1.19.1"
 # Enable dlopen on the Fontique API series actually used by this Slint family.
 fontique = { version = "0.12.*", default-features = false, features = ["fontconfig-dlopen", "std"] }
 
-# Temporary solution for spamming mouse events in Slint
-# Even with workaround, performance is quite low in specific cases in Cedinia
-#o
 [patch.crates-io]
 # Preserve JPEG comments and subsampled progressive scan geometry (see vendor/jxl-jbr/MFB-PATCH.md).
 jxl-jbr = { path = "vendor/jxl-jbr" }

@@ -152,9 +152,10 @@ KROKIET_ZH_CN: dict[str, str] = {
     "subsettings_empty_files_zero_byte_content": "仅含空字节的文件",
     "subsettings_empty_files_zero_byte_content_hint": "同时查找非空但内容全为 0x00 空字节的文件。",
     "subsettings_images_ignore_same_resolution": "忽略分辨率相同的图片",
-    "subsettings_images_max_size_ratio": "最大尺寸比例",
+    "subsettings_images_any_size": "不限文件大小",
+    "subsettings_images_max_size_ratio": "最大文件大小比",
     "subsettings_images_only_same_size_hint": "启用后，结果仅显示文件大小完全相同的图片",
-    "subsettings_images_size_ratio": "尺寸比例筛选",
+    "subsettings_images_size_ratio": "文件大小比例筛选",
     "subsettings_temporary_files_extensions_hint_text": "以逗号分隔的临时文件扩展名/后缀（例如 .tmp,.bak,~）。重置可恢复内置默认值",
     "subsettings_temporary_files_extensions_text": "扩展名：",
     "subsettings_video_optimizer_custom_command_hint": '命令中使用 {"{PATH}"} 表示输入文件。输出路径会自动追加。',
@@ -256,7 +257,7 @@ def main() -> None:
     )
     args = parser.parse_args()
     root = pathlib.Path(__file__).resolve().parent.parent
-    for project, extra in (("czkawka_core", CORE_ZH_CN), ("krokiet", KROKIET_ZH_CN), ("cedinia", {})):
+    for project, extra in (("czkawka_core", CORE_ZH_CN), ("krokiet", KROKIET_ZH_CN)):
         added = merge_zh_cn(root / project / "i18n", project, extra, args.import_dir)
         print(f"{project}: added {added} zh-CN keys")
 

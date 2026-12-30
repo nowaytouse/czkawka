@@ -34,7 +34,7 @@ It is derived from hundreds of real user reports and is updated alongside the pr
 19. [Portable / Custom Data Paths](#portable--custom-data-paths)
 20. [Hardlink Behavior & Safety](#hardlink-behavior--safety)
 21. [Symlink Handling](#symlink-handling)
-22. [Scanning Phones / Android Devices](#scanning-phones--android-devices)
+22. [Scanning connected phones](#scanning-connected-phones)
 23. [Saving & Loading Scan Results](#saving--loading-scan-results)
 24. [How Duplicate Detection Works Internally](#how-duplicate-detection-works-internally)
 
@@ -75,7 +75,7 @@ You can run instances of different tools simultaneously (each tool has its own c
 The project is **not** uniformly MIT - it depends on the component, and for the Slint apps it depends on whether you mean the source or the finished binary:
 
 - **czkawka_core** and **czkawka_cli** - MIT.
-- **Krokiet** and **Cedinia** - their **own application source code is MIT** (see `LICENSE_MIT_CODE` in each crate), **but the apps as a whole are GPL-3.0-only**. This is because they link the Slint UI framework under its free license, which is GPL-3.0; so the resulting combined work / binary must be distributed under GPL-3.0 (see `LICENSE_GPL_APP`). In other words: you may reuse their code under MIT, but a built Krokiet/Cedinia is GPL.
+- **Krokiet** - the application source code uses MIT (see `krokiet/LICENSE_MIT_CODE`). The complete application uses GPL-3.0-only because it links Slint under the GPL (see `krokiet/LICENSE_GPL_APP`).
 - All **images and audio files** - CC BY 4.0.
 
 The per-component `LICENSE_*` files in each crate directory hold the exact texts.
@@ -153,10 +153,8 @@ The release assets stack a few naming components, e.g. `<os>_<app>[_<features>][
 
 - `krokiet` - primary graphical version of the application, fully supported and actively developed, includes new features and ongoing improvements
 - `cli` (`czkawka_cli`) - command-line version of the app
-- `cedinia` - experimental Android app
 - `arm` / `arm64`, `x86_64` - CPU architecture. Most Windows/Linux machines use `x86_64`, while on Mac the `arm` (Apple Silicon) version is becoming the most common choice
 - `vello`, `femtovg_wgpu`, `all_backends` - alternative Krokiet rendering backends; different builds may fix some problems like blurry fonts or graphics crashes. `all_backends` bundles all of them (plus launcher scripts) in one package
-- `apk` / `aab` - Cedinia Android package formats - just use `apk`; `aab` is used only for testing purposes
 
 ### Q: Which one should I pick?
 
@@ -198,7 +196,7 @@ This is usually a GPU driver or rendering backend issue. Try, in order:
 | macOS | `~/Library/Application Support/pl.Qarmin.Krokiet/` | `~/Library/Caches/pl.Qarmin.Czkawka/` |
 | Windows | `%APPDATA%\Qarmin\Krokiet\config\` | `%LOCALAPPDATA%\Qarmin\Czkawka\cache\` |
 
-The cache is shared by the CLI, Krokiet, and Cedinia through `czkawka_core`.
+The cache is shared by the CLI and Krokiet through `czkawka_core`.
 
 The Krokiet config files are:
 - `config_general.json` - window size, language, dark/light theme, current preset, etc.
@@ -666,7 +664,7 @@ Yes. Set the following environment variables before launching the application:
 - `CZKAWKA_CACHE_PATH` - path where cache files are stored
 - `CZKAWKA_CONFIG_PATH` - path where config files are stored
 
-These variables are read by `czkawka_core`, so they apply to the CLI, Krokiet, and Cedinia.
+These variables are read by `czkawka_core`, so they apply to the CLI and Krokiet.
 
 Example (Windows):
 ```bat
@@ -726,17 +724,13 @@ On Windows, creating symlinks requires elevated privileges or Developer Mode to 
 
 ---
 
-## Scanning Phones / Android Devices
+## Scanning connected phones
 
 ### Q: Can Czkawka scan files on a connected phone (MTP)?
 
 No. Czkawka reads files through the standard filesystem API. MTP (Media Transfer Protocol, used by Android phones) is not a real filesystem and is not accessible via normal file paths on Windows or Linux. To scan phone contents, either:
 - Mount the phone's storage via a tool that creates a local filesystem mount (e.g., `jmtpfs` on Linux).
 - Copy the files to a local drive, scan, then act on results.
-
-### Q: Can Czkawka run on Android?
-
-Not officially. `czkawka_core` is platform-independent and can be compiled for Android, but there is no official Android app. Community members have successfully run Krokiet inside Termux (using termux-x11 or SSH X forwarding) on arm64 devices, but this is unsupported and requires manual compilation. See discussion #1073 for community notes.
 
 ---
 

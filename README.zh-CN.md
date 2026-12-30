@@ -2,9 +2,11 @@
 
 [English](README.md) · **简体中文**
 
-Czkawka 是本地文件扫描工具。Krokiet 是桌面图形界面，Cedinia 是 Android 界面，`czkawka_cli` 提供命令行操作。它们共用 Rust 扫描核心。可以扫描重复文件、相似图片和视频、空文件夹、损坏文件、错误扩展名等。先选择扫描目录和工具，核对结果后再执行移动、删除、改名或链接操作。
+Czkawka 是本地文件扫描工具。Krokiet 是本分支唯一的图形界面，`czkawka_cli` 提供命令行操作。它们共用 Rust 扫描核心。可以扫描重复文件、相似图片和视频、空文件夹、损坏文件、错误扩展名等。先选择扫描目录和工具，核对结果后再执行移动、删除、改名或链接操作。
 
 ## 本 fork 的桌面功能
+
+窗口较窄时，部分工具栏按钮会缩为图标。悬停可查看操作名称，横向滚动可找到其余按钮。媒体找回列表将路径与检测特征分列，悬停可查看完整内容。选中镜像预览行后，可在下方核对和复制完整路径。
 
 - **整理文件**内的「查找同名文件」按包含扩展名且区分大小写的文件名分组。同名文件可能内容不同，改名后重新扫描可发现新匹配。
 - **媒体找回**位于「整理文件」中。macOS 和 Linux 下可只读扫描备份文件夹，在列表中按高位深、HDR、透明通道、动画、辅助图层或视频特征筛选，再手动勾选文件。默认复制并按原目录结构保存，已有文件不会被覆盖。同名 XMP 和 AAE 附属文件可单独选择。特殊媒体检测需要 ExifTool，视频及部分动图还需要 FFprobe。结果依据容器与元数据中的证据，声明透明通道的素材也会列出。
@@ -21,9 +23,11 @@ Czkawka 是本地文件扫描工具。Krokiet 是桌面图形界面，Cedinia �
 
 ## 获取与构建
 
+同一版本号可对应多次构建。打开「关于」里的「诊断信息」，第一行括号内的提交号可用来核对当前运行的版本。macOS 上直接编译只会更新可执行文件，启动前请确认应用包中的版本也已更新。
+
 按设备平台和 CPU 架构选择安装包。上游发行说明和资产位于 [Czkawka Releases](https://github.com/qarmin/czkawka/releases)。需要本 fork 的整理文件和保护功能时，使用本 fork 对应的构建或从本仓库 `master` 编译。各平台的依赖和构建参数见[英文构建说明](README.md)。
 
-维护时以当前 `master` 和提交的 `Cargo.lock` 为基线。先用 `just upgrade-check` 核对候选更新，执行 `just fix`、`just clip` 和 `cargo test --locked --workspace`。Slint 与 Fontique 需要沿用相互兼容的系列。Android 工具链的预览依赖须单独验收。 [依赖维护说明](DEPENDENCIES.md)
+维护时以当前 `master` 和提交的 `Cargo.lock` 为基线。先用 `just upgrade-check` 核对候选更新，执行 `just fix`、`just clip` 和 `cargo test --locked --workspace`。Slint 与 Fontique 需要沿用相互兼容的系列。合并上游时保留桌面功能，不重新引入已退役的 GTK 和 Android 前端。 [依赖维护说明](DEPENDENCIES.md)
 
 ## 翻译维护
 

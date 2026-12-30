@@ -4,23 +4,17 @@
      
 **Krokiet** ((IPA: [ˈkrɔcɛt]), "croquette" in Polish) new generation GUI frontend, simple, multiplatform, fast and free app to remove unnecessary files from your computer.
 
-
-<div align="center"><img src="https://github.com/user-attachments/assets/ed6dfeea-a984-49e8-a621-8d6ae521c760" alt="cedinia_logo" width="600" /></div>
-
-**Cedinia** - Android touch friendly GUI frontend for Czkawka Core, built with Slint.
-
 ## Features
 
 - **Written in memory-safe Rust** - almost 100% unsafe code free
 - **Amazingly fast** - due multithreading and efficient algorithms
 - **Free, Open Source without any ads**
-- **Multiplatform** - runs on Linux, Windows, macOS, FreeBSD, x86, ARM, RISC-V and even Android
+- **Multiplatform** - runs on Linux, Windows, macOS and FreeBSD across x86, ARM and RISC-V systems
 - **Cache support** - second and further scans should be much faster than the first one
 - **Easy to run, easy to compile** - minimal runtime and build dependencies, portable version available
 - **CLI frontend** - for easy automation
 - **GUI frontend** - Krokiet uses Slint
 - **Core library** - allows to reuse functionality in other apps
-- **Android app** - touch-friendly frontend for Android devices
 - **No spying** - Czkawka does not have access to the Internet, nor does it collect any user information or statistics
 - **Multilingual** - support multiple languages like Polish, English or Italian
 - **Multiple tools to use**:
@@ -64,18 +58,21 @@ This fork tracks upstream [`qarmin/czkawka`](https://github.com/qarmin/czkawka) 
 
 ### Fork-only
 
+- **Duplicate scan exit codes** - `czkawka_cli dup` exits with `11` only when the selected method finds a match. Two files with equal sizes and different contents match in size mode but do not trigger `11` in hash mode. Use `-W` to return success on matches.
 - **File protection** - mark any result as protected so it is never deleted, moved, hardlinked, symlinked or renamed by the app. Protected files stay visible in the results with an amber marker and a disabled checkbox, and are remembered across scans and restarts (stored in `protected_files.json`). Protect/unprotect a whole selection with the toolbar buttons, or a single file from the right-click context menu; clear the whole set from Settings.
 - **Organize Files** - its **Find same names** action groups matching filenames, including extensions and letter case, across folders without comparing file contents or sizes. Its scan results and selections stay separate from Duplicate Files. Allowed extensions and the general file-size limits can restrict the scan. Selecting an image row shows the standard Krokiet preview when Image preview is enabled in this tab's subsettings. Matching names do not prove identical content; review results before using the existing protected-file, reference-folder, confirmation, and trash safeguards. Unsupported non-UTF-8 file paths are skipped with a warning instead of being grouped through lossy conversion.
   Renaming a result removes it from its old filename group and prunes orphaned groups; rescan to discover matches for the new name. Removing results resets focus, selection anchors and stale previews while preserving remaining checkboxes, reference rows and protection. Exports reflect the remaining visible groups. Property selection stays within each group, including zero-size files and tied timestamps.
-- **Media recovery** in Organize Files opens a read-only preview for a file or a folder tree. On macOS and Linux use **Find special media** to identify HDR, layered, high-bit-depth, animated or unusual video sources. **Restore JPEG from JXL** reconstructs original JPEG bytes without re-encoding. [Recovery, selection and verification](docs/MEDIA_RECOVERY.md).
+- **Video Crop** writes a new sibling such as `clip.czkawka_cropped_blackbars.mp4`, adding a counter if the name is taken. Cropping re-encodes the picture even when keeping the input codec. With overwrite enabled, Krokiet verifies the cropped dimensions, frame count, tracks and copied audio/subtitle payloads before replacing the original. Missing video frame counts require a decoding pass over both files. If encoding, verification or publication fails, the existing files stay in place.
+- **Video Transcode** preserves existing outputs. Sidecars normally include the input extension and a counter if needed. For long names, a shortened prefix and a tag from the full filename keep the output name within 255 UTF-8 bytes. Overwrite requires a compatible MP4 container and verified streams. If the source is MOV or MKV, or a track would be lost, the original stays in place and the result is saved separately with a warning.
+- **Media recovery** in Organize Files opens a read-only preview for a file or a folder tree. On macOS and Linux use **Find special media** to identify HDR, layered, high-bit-depth, animated or unusual video sources. **Restore JPEG from JXL** requires an independent byte-for-byte reconstruction with `djxl --reconstruct_jpeg` before publishing. A byte mismatch blocks recovery. Check decoder compatibility before concluding that the archive is damaged. [Recovery, selection and verification](docs/MEDIA_RECOVERY.md).
 - **Folder Mirror** is the second action in Organize Files. By default it reorganizes existing files in A using B as a read-only template. Select **Make A an exact copy** to also copy missing files and replace changed contents. The main table previews both modes before manual Apply.
 - **Similar Images extras** - hash sizes up to `8192`, **only same size** filter, **size ratio** filter, and exact byte size in results (on top of upstream similarity settings).
 - **Select all except highest quality** - selection mode in Similar Images that spares the largest pixel count in each group (file size breaks ties). Its visibility can be changed in Settings and is remembered across restarts.
 - **macOS scan notifications** - notification dispatch runs outside the GUI thread to avoid nested main-loop processing by the legacy notification backend.
-- **Modernized Krokiet UI** - updated color system, clearer active and hover states, improved spacing, and refreshed popup and list styling.
+- **Toolbars and results** - in smaller windows, hover over an icon to see its action. Scroll horizontally to reach more actions. Media recovery shows paths and detected features in separate columns. Hover over a row for the full text. Select a Folder Mirror row to review and copy both paths before applying the preview.
 - **Simplified Chinese (zh-CN)** - Noto Sans SC is bundled in Krokiet; maintain it with `just sync-zh-cn`; system locales such as `zh`, `zh-CN`, and `zh-Hans-CN` map to zh-CN on first run.
-- **Krokiet-only fork policy** - the legacy `czkawka_gui` GTK source, packaging, and launchers are intentionally removed. CLI and Cedinia follow upstream behavior; shared core changes are limited to capabilities required by Krokiet and cache compatibility.
-- **Reliability maintenance** - Krokiet rejects existing rename destinations, including dangling symlinks, and orders batch renames to prevent intra-batch collisions. Android builds stop if stale Java classes cannot be removed and retain compiler diagnostics. The regression harness validates fixture paths and creates fresh, non-overwriting test trees. These checks are not a sandbox against concurrent external filesystem changes.
+- **Krokiet is the only GUI in this fork.** The workspace also includes the shared scanning engine and the CLI for automation. The legacy GTK interface and the Android frontend are retired.
+- **Reliability maintenance** - Krokiet rejects existing rename destinations, including dangling symlinks, and orders batch renames to prevent intra-batch collisions. The regression harness validates fixture paths and creates fresh, non-overwriting test trees. These checks are not a sandbox against concurrent external filesystem changes.
 
 ### Comparing media after a metadata edit
 
@@ -102,34 +99,55 @@ A and B must be separate, non-nested folders. The grouped-Trash mode needs a wri
 
 In **Similar Images**, select a result and open **Best version assessment**. The comparison view shows the files in the group, their dimensions, byte sizes, local modification dates and available EXIF original dates. A unique largest pixel count identifies a candidate to inspect first. Ties, missing dimensions and missing or conflicting dates are reported. The assessment leaves file contents, timestamps and row selections intact. Embedded dates are evidence about a copy; confirmation of an author's publication date requires a separate source.
 
+### Local macOS app
+
+Install [Smart Build](https://github.com/nowaytouse/smart-build) 0.12.1 or newer for local builds. The local app enables the HEIF, AVIF, LibRaw, FemtoVG WGPU and Vello features alongside the defaults.
+
+```sh
+cargo +nightly install --locked --git https://github.com/nowaytouse/smart-build.git --rev "$(cat .github/smart-build-revision)" smart-build
+just app --stage
+```
+
+For release builds, run this from the repository root in a subshell to isolate the tested tool from your usual command.
+
+```bash
+(
+  set -eu
+  revision=$(cat .github/smart-build-revision)
+  [[ "$revision" =~ ^[0-9a-f]{40}$ ]] || exit 1
+  export PATH="$PWD/target/release-tools/bin:$PATH"
+  cargo install --locked --git https://github.com/nowaytouse/smart-build.git --rev "$revision" --root "$PWD/target/release-tools" smart-build
+  version=$(smart-build --version) || exit 1
+  [[ "$version" == "smart-build 0.12.1 ($revision)" ]] || exit 1
+  just app --stage
+)
+```
+
+Inspect the signed candidate in `.smart-build/`. Use `just app` to update the repository's Krokiet.app, then `just app --check --installed "$PWD/Krokiet.app" --json`. Confirm `status` is `verified`, `inspection` is `selected_copy`, and both `inputs_match` and `bundle_verified` are true. Use `just app --adopt` only for the first migration of a trusted local bundle with matching identity. It retains the previous app.
+
 ### FFmpeg and FFprobe in Krokiet
 
 Video tools check the executable paths set through `CZKAWKA_FFMPEG` and `CZKAWKA_FFPROBE` first, then check the app's PATH. On macOS they also search `/opt/homebrew/bin`, `/usr/local/bin` and `/opt/local/bin`. Krokiet validates the programs and gives the Similar Videos engine access to the selected paths within the app process.
 
 ### Dependency stack (fork maintenance)
 
-**Rolling latest-stable dependencies are a fork feature.** `just upgrade-check` previews workspace/standalone Rust requirements, transitive updates and Python tools, and reports the current releases of contract exceptions. `just upgrade` updates Cargo lockfiles and refreshes the local Python lock with stable releases. Python tools use rolling lower bounds rather than exact freezes. Changes still require API migration, feature validation and the normal quality gates before publication. Build-tool and container versions are reviewed alongside Rust crates; prereleases are opt-in. See [DEPENDENCIES.md](DEPENDENCIES.md) for the procedure and reviewed exceptions.
+The fork tracks stable releases, including major upgrades. `just upgrade-check` previews changes to the Rust workspace, five standalone projects and Python tools. Review the [compatibility exceptions](DEPENDENCIES.md#reviewed-exceptions) before using `just upgrade` to apply them. Registry contents can change between runs. Review the actual diff and test the resolved versions.
 
-The fork keeps exact **bincode 2.0.1** with the legacy wire format so existing cache binaries remain readable; bincode 3.0.0 is a non-compiling retirement notice, not a usable update. Krokiet and Cedinia share **Slint 1.19.1** runtime/build requirements in `[workspace.dependencies]`, permitting compatible patch releases instead of exact pins. Fontique stays on the 0.12 API series used by Slint. The upgrader flags later Slint minor and major releases for review. `Cargo.lock` records exact resolved versions for reproducibility. Cargo builds launched within this repository share its root `target` directory, including standalone tools; `CARGO_TARGET_DIR` can still override it. See [CHANGELOG.md](CHANGELOG.md) under *Fork Modifications*.
-
-Android build dependencies use the opt-in previews **AGP 9.6.0-alpha04** and **Kotlin Gradle plugin 2.5.0-RC**. Gradle resolved this configuration from its local dependency cache. An APK build needs an Android SDK. The Kotlin runtime override keeps built-in Kotlin enabled. The Android workflow uses **NDK r30 LTS**. See [DEPENDENCIES.md](DEPENDENCIES.md) for the Gradle requirements and validation scope.
-
-The repository includes **17 Python maintenance scripts and one standard-library regression test module** (18 `.py` files), maintained on **Python 3.15+** as a fork feature: 12 general scripts, four translation helpers, one benchmark plotter and the translation validator's test module. Four maintenance scripts import third-party Python libraries; the remaining sources use the standard library or local modules. The screenshot helper `misc/screens.sh` also embeds a standard-library Python configuration step and uses the same uv project.
-
-`misc/pyproject.toml` requires Python `>=3.15` without an upper bound, targets 3.15 in Ruff/mypy, and declares rolling stable requirements with optional `plots`, `icons` and `test-assets` extras for pandas/matplotlib/tabulate, CairoSVG and Pillow/HEIF. Maintenance recipes select this uv project instead of the system Python; run individual scripts with `uv run --project misc python <script>` and optional tools with `uv run --project misc --extra <name> python <script>`. Native Cairo, Inkscape or FFmpeg may still be needed by the selected operation. The external Flatpak generator uses an isolated uv environment, Python `>=3.15` and its own upstream dependency metadata. `just fix` also runs the validator's path-preservation regression tests. Python is a maintenance requirement; the Rust apps do not acquire a Python runtime dependency. See [DEPENDENCIES.md](DEPENDENCIES.md) for setup, versions and validation limits.
-
-Quality CI runs on `master`, uses the committed lockfile, checks default and software-only feature configurations, and runs workspace regression tests. Only downloaded Cargo sources are cached, not compiled build directories.
-
-Moving `ubuntu-latest` jobs explicitly select the current GitHub-hosted GA image, **Ubuntu 26.04**, avoiding the migration notice. Linux native-decoder artifact builders keep their **Ubuntu 24.04** ABI baseline. Development, CI builds and the Docker build environment follow rolling Rust `nightly`. The minimum-version regression job explicitly uses Rust `1.100.0`. Docker uses verified digest-pinned **Ubuntu 26.10**. These are separate compatibility and reproducibility contracts, not blanket version freezes.
+- [Cargo.lock](Cargo.lock) records the workspace resolution. Krokiet inherits Slint from the workspace on every platform. The macOS quit hook also enables `unstable-winit-030`. Cargo uses the root `target` directory for builds launched in this repository unless overridden.
+- Existing cache files retain their legacy encoding. Farbfeld (`.ff`) scans and previews preserve 16-bit RGBA channels through the image crate.
+- Maintenance scripts use [Python 3.15+ with uv](DEPENDENCIES.md#python-script-dependencies). The Rust apps run without Python.
+- [Quality](.github/workflows/quality.yml), when enabled, checks the locked all-feature, default and software-only builds and runs workspace tests. Its cache contains downloaded Cargo sources. Development and normal CI builds use [nightly](rust-toolchain.toml). The [Linux workflow](.github/workflows/linux.yml) also checks the declared Rust minimum, and the [Docker build](misc/docker/Dockerfile) uses nightly on a digest-pinned Ubuntu image.
 
 ### Maintaining the fork
+
+Check **About > Diagnostic Info** for the Git revision of the running app. Several builds may share a version number. On macOS a Cargo build updates the executable in the target directory. Finder launches the executable embedded in the app bundle.
 
 ```bash
 git switch master
 git pull --ff-only origin master
 git fetch upstream
-git merge upstream/master   # preserve the GTK deletion and Krokiet-only features
-just upgrade-check          # review latest stable dependencies and migrate available updates
+git merge upstream/master   # keep the retired frontends out and preserve Krokiet features
+just upgrade-check          # preview changes and review pins before running just upgrade
 just fix
 just clip
 cargo test --locked --workspace
@@ -146,7 +164,6 @@ Each tool uses different technologies, so you can find instructions for each of 
 - [Krokiet GUI (Slint frontend)](krokiet/README.md)</br>
 - [Czkawka CLI](czkawka_cli/README.md)</br>
 - [Czkawka Core](czkawka_core/README.md)</br>
-- [Cedinia](cedinia/README.md)</br>
 
 ## Other apps
 
@@ -174,7 +191,7 @@ console apps, then take a look at these:
 
 Czkawka exposes its common functionality through a crate called **`czkawka_core`**, which can be reused by other projects.
 
-It is written in Rust and is used by the Czkawka CLI, Krokiet, and Cedinia.
+It is written in Rust and is used by the Czkawka CLI and Krokiet.
 
 It is also used by external projects, such as:
 
@@ -222,7 +239,7 @@ Also, I really appreciate work of people that create crates on which Czkawka is 
 - **S** - Wait, what?
 - **Y** - Krokiet and Czkawka, in case you did not know, let you clean unnecessary files from your disk. They are completely free...
 - **S** - That is nice, but I am thirsty...
-- **Y** - ...they work on Windows, Linux and macOS, and some people even port them to FreeBSD and Android...
+- **Y** - ...they work on Windows, Linux and macOS, and some people even port them to FreeBSD...
 
 
 ## AI Policy
@@ -231,7 +248,7 @@ The vast majority of the code in this project was written by me (qarmin) without
 That said, every pull request, whether created with AI or not, must meet proper quality standards. The author must be able to clearly explain what the code does, without relying on AI for that explanation. I manually review every PR and test each change, so the risk of incorrect code slipping through is low. Still, to avoid wasting time, please refrain from submitting AI Slop PRs.
 
 ## Officially Supported Projects
-This fork publishes and validates Krokiet and the Czkawka CLI. Cedinia is kept at the upstream baseline.
+This fork publishes and validates Krokiet and the Czkawka CLI.
 
 Czkawka does not have an official website, so do not trust any sites that claim to be the official one.  
 
@@ -241,7 +258,7 @@ If you use packages from unofficial sources, make sure they are safe.
 
 All images and audio files are licensed under the [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) license.
 
-Czkawka Core and CLI are licensed under the [MIT](https://mit-license.org/) license. Krokiet and Cedinia are licensed under [GPL-3.0-only](https://www.gnu.org/licenses/gpl-3.0.en.html) due to Slint license requirements.
+Czkawka Core and CLI are licensed under the [MIT](https://mit-license.org/) license. Krokiet is licensed under [GPL-3.0-only](https://www.gnu.org/licenses/gpl-3.0.en.html) due to Slint license requirements.
 
 ## Donations
 

@@ -182,6 +182,16 @@ mod tests {
             }
         }
         let dir = FixtureDir::new()?;
+        let isolated =
+            std::env::var_os("CZKAWKA_CONFIG_PATH").is_some() && std::env::var_os("CZKAWKA_CACHE_PATH").is_some();
+        if isolated {
+            czkawka_core::common::config_cache_path::set_config_cache_path("Czkawka", "Krokiet");
+        }
+        let secure_storage = cfg!(any(target_os = "linux", target_os = "macos"));
+        if isolated && !secure_storage {
+            let error = super::super::storage::Root::new(&dir.0).unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::Unsupported);
+        }
         for (name, progressive, sampling) in [
             ("baseline", false, "2x2"),
             ("progressive420", true, "2x2"),
@@ -226,6 +236,49 @@ mod tests {
             let result = dir.path(&format!("{name}-restored.jpg"));
             reconstruct(File::open(&jxl)?, &mut File::create(&result)?)?;
             assert_eq!(fs::read(result)?, original);
+            let verify = isolated && Command::new("djxl").arg("--version").output().is_ok();
+            if verify && !secure_storage {
+                let mut input = File::open(&jxl)?;
+                super::super::storage::verify_official_jpeg(&mut input, blake3::hash(&original))?;
+                assert!(super::super::storage::verify_official_jpeg(&mut input, blake3::hash(b"wrong")).is_err());
+                assert_eq!(fs::read(&jpg)?, original);
+            }
+            if verify && secure_storage {
+                let source_dir = dir.path(&format!("{name}-source"));
+                let dest_dir = dir.path(&format!("{name}-dest"));
+                fs::create_dir(&source_dir)?;
+                fs::create_dir(&dest_dir)?;
+                fs::copy(&jxl, source_dir.join("image.jxl"))?;
+                let source = super::super::storage::Root::new(&source_dir)?;
+                let dest = super::super::storage::Root::new(&dest_dir)?;
+                let relative = std::path::Path::new("image.jxl");
+                let stamp = source.stamp(relative)?;
+                source.apply(
+                    relative,
+                    &stamp,
+                    &dest,
+                    super::super::storage::Operation::Jpeg(blake3::hash(&original)),
+                    &[],
+                )?;
+                assert_eq!(fs::read(dest_dir.join("image.jpg"))?, original);
+                assert!(source_dir.join(relative).exists());
+                let rejected_dir = dir.path(&format!("{name}-rejected"));
+                fs::create_dir(&rejected_dir)?;
+                let rejected = super::super::storage::Root::new(&rejected_dir)?;
+                assert!(
+                    source
+                        .apply(
+                            relative,
+                            &stamp,
+                            &rejected,
+                            super::super::storage::Operation::Jpeg(blake3::hash(b"wrong")),
+                            &[]
+                        )
+                        .is_err()
+                );
+                assert!(!rejected_dir.join("image.jpg").exists());
+                assert!(source_dir.join(relative).exists());
+            }
             let mut read_only_output = File::open(&jpg)?;
             assert!(reconstruct(File::open(&jxl)?, &mut read_only_output).is_err());
             assert_eq!(fs::read(&jpg)?, original);
@@ -253,6 +306,30 @@ mod tests {
         let out = dir.path("not-a-jpeg.jpg");
         assert!(reconstruct(File::open(pixel)?, &mut File::create(&out)?).is_err());
         assert_eq!(fs::metadata(out)?.len(), 0);
+        if isolated && secure_storage {
+            let source_dir = dir.path("pixel-source");
+            let dest_dir = dir.path("pixel-dest");
+            fs::create_dir(&source_dir)?;
+            fs::create_dir(&dest_dir)?;
+            fs::copy(dir.path("pixel.jxl"), source_dir.join("pixel.jxl"))?;
+            let source = super::super::storage::Root::new(&source_dir)?;
+            let dest = super::super::storage::Root::new(&dest_dir)?;
+            let relative = std::path::Path::new("pixel.jxl");
+            let stamp = source.stamp(relative)?;
+            assert!(
+                source
+                    .apply(
+                        relative,
+                        &stamp,
+                        &dest,
+                        super::super::storage::Operation::Jpeg(blake3::hash(b"wrong")),
+                        &[]
+                    )
+                    .is_err()
+            );
+            assert!(!dest_dir.join("pixel.jpg").exists());
+            assert!(source_dir.join(relative).exists());
+        }
         Ok(())
     }
 }

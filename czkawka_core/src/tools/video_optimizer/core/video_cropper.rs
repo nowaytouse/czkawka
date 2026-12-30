@@ -7,17 +7,14 @@ use std::{
 };
 
 use imagia::Image;
-use log::error;
 
 use crate::{
     common::{
         consts::VIDEO_RESOLUTION_LIMIT,
-        ffmpeg_utils::VideoTool,
-        process_utils::run_command_interruptible,
         video_utils::{VideoMetadata, extract_frame_ffmpeg},
     },
     flc,
-    tools::video_optimizer::{VideoCropEntry, VideoCropParams, VideoCropSingleFixParams, VideoCroppingMechanism},
+    tools::video_optimizer::{VideoCropEntry, VideoCropParams, VideoCroppingMechanism},
 };
 
 const MIN_SAMPLES: usize = 3;
@@ -479,126 +476,6 @@ pub fn check_video_crop(
     }
 
     Some(entry)
-}
-
-pub fn fix_video_crop(
-    video_path: &Path,
-    params: &VideoCropSingleFixParams,
-    stop_flag: &Arc<AtomicBool>,
-    current_codec: &str,
-) -> Result<(), String> {
-    if stop_flag.load(Ordering::Relaxed) {
-        return Err("Video processing was stopped by user".to_string());
-    }
-
-    let (left, top, right, bottom) = params.crop_rectangle;
-
-    if left >= right || top >= bottom {
-        return Err(flc!(
-            "core_invalid_crop_rectangle",
-            left = left,
-            top = top,
-            right = right,
-            bottom = bottom
-        ));
-    }
-
-    let crop_width = right - left;
-    let crop_height = bottom - top;
-
-    let crop_type_suffix = match params.crop_mechanism {
-        VideoCroppingMechanism::BlackBars => "blackbars",
-        VideoCroppingMechanism::StaticContent => "staticcontent",
-    };
-
-    let extension = video_path.extension().and_then(|ext| ext.to_str()).unwrap_or("");
-    let temp_output = video_path.with_extension(format!("czkawka_cropped_{crop_type_suffix}.{extension}"));
-
-    let mut command = VideoTool::Ffmpeg
-        .command()
-        .map_err(|error| flc!("core_failed_to_execute_ffmpeg", reason = error.to_string()))?;
-    command
-        .arg("-i")
-        .arg(video_path)
-        .arg("-vf")
-        .arg(format!("crop={crop_width}:{crop_height}:{left}:{top}"));
-
-    match (params.target_codec, params.quality) {
-        (None, None) => {
-            // Do nothing, do not convert video to different codec
-        }
-        (Some(target_codec), Some(quality)) => {
-            command
-                .arg("-c:v")
-                .arg(target_codec.as_str())
-                .arg("-crf")
-                .arg(quality.to_string());
-        }
-        _ => {
-            return Err("Both target_codec and quality must be specified together".to_string());
-        }
-    }
-
-    command.arg("-c:a").arg("copy");
-    command.arg("-y").arg(&temp_output);
-
-    match run_command_interruptible(command, stop_flag) {
-        None => {
-            let _ = std::fs::remove_file(&temp_output);
-            return Err(String::from("Video cropping was stopped by user"));
-        }
-        Some(Err(e)) => {
-            let _ = std::fs::remove_file(&temp_output);
-            return Err(flc!(
-                "core_failed_to_crop_video_file",
-                file = video_path.to_string_lossy(),
-                reason = e
-            ));
-        }
-        Some(Ok(output)) => {
-            if !output.status.success() {
-                let connected = format!("{} - {}", output.stdout, output.stderr);
-                if connected.to_lowercase().contains("unknown encoder") {
-                    let missing_codec = match params.target_codec {
-                        Some(target_codec) => target_codec.as_ffprobe_codec_name(),
-                        None => current_codec,
-                    };
-                    return Err(flc!(
-                        "core_ffmpeg_unknown_encoder",
-                        file = video_path.to_string_lossy(),
-                        encoder = missing_codec
-                    ));
-                }
-                error!(
-                    "FFmpeg failed to crop video \"{}\" with status {}. Stdout: {}, Stderr: {}",
-                    video_path.to_string_lossy(),
-                    output.status,
-                    output.stdout,
-                    output.stderr
-                );
-                return Err(flc!(
-                    "core_ffmpeg_error",
-                    file = video_path.to_string_lossy(),
-                    code = output.status.to_string(),
-                    reason = output.stderr
-                ));
-            }
-        }
-    }
-
-    if !temp_output.exists() {
-        error!("Cropped video file was not created: {temp_output:?}");
-        return Err(flc!(
-            "core_cropped_video_not_created",
-            temp = format!("{:?}", temp_output)
-        ));
-    }
-
-    if params.overwrite_original {
-        std::fs::rename(&temp_output, video_path).map_err(|e| format!("Failed to replace original file: {e}"))?;
-    }
-
-    Ok(())
 }
 
 #[cfg(test)]

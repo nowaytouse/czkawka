@@ -79,7 +79,7 @@ pub fn filtering_messages(record: &Record) -> bool {
         //     return false;
         // }
 
-        ["krokiet", "czkawka", "log_panics", "cedinia"]
+        ["krokiet", "czkawka", "log_panics"]
             .iter()
             .any(|t| module_path.starts_with(t))
     } else {

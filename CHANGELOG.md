@@ -1,3 +1,7 @@
+## Unreleased
+
+- Use the same verified Smart Build revision for local installation and release builds. Refresh Cargo dependencies and the Ubuntu image digest. Reuse the misc Python project for linting and upgrades.
+
 ## Version 12.0.2 - 09.09.2026r
 
 ### Core
@@ -116,6 +120,32 @@ The upstream source code remained available for manual builds at this release. T
 - Added installation scripts (`misc/install_scripts/`) for Linux (apt/dnf/pacman/zypper), macOS (Homebrew), and Windows (winget)
 
 ## Fork Modifications (nowaytouse/czkawka)
+
+### Duplicate scanning and dependency maintenance
+
+- Report duplicate matches for the selected scan method. Equal-size files with different hashes no longer trigger exit code `11` in hash mode.
+- Refresh the Rust and Python tools and workflow pins. Keep Slint and Fontique compatible as documented in `DEPENDENCIES.md`.
+
+### Media recovery and video safety
+
+- Video Transcode now isolates temporary files, prevents output collisions, and checks stream inventory and MP4 container identity before replacing a source.
+- Krokiet checks JPEG recovery against an independent djxl reconstruction. Missing or incompatible tools leave the original intact and prevent publication.
+
+### Image decoding
+
+- Updated image_hasher and ImagIA. Kept Farbfeld decoding and thumbnails through the image crate, including 16-bit channels and size checks.
+
+### Krokiet desktop layout - 2026-12-18
+
+- Restored Krokiet's sidebar, result table and dialog styling for the fork tools. Protected files retain an amber marker. Compact toolbars keep the main actions readable and show tooltips for icon buttons. A star identifies Best version in both toolbars.
+- Split media recovery results into path and status columns. Folder Mirror shows selectable, wrapping paths below the preview. The apply step stays manual.
+- Grouped name matching and mirror options in Organize Files. Kept Best version beside the other comparison controls and clarified which similarity filters use file size.
+- Updated hamming-bitwise-fast to 1.2 and refreshed the workspace lockfile.
+
+### Krokiet desktop workspace - 2026-12-14
+
+- Retired Cedinia and its Android builds, installers, signing and CI tasks. Krokiet is the sole GUI. The CLI and shared scanning library remain available.
+- Updated release scripts, dependency checks, translations and help for the desktop workspace. About > Diagnostic Info lists the decoders available on the current machine.
 
 ### Media recovery and upstream image decoding - 2026-12-14
 

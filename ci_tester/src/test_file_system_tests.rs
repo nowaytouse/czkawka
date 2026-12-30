@@ -96,6 +96,15 @@ fn refuses_nonempty_or_symlink_roots_without_overwriting() {
 }
 
 #[test]
+fn invalid_mtime_cannot_wrap_before_the_epoch() {
+    let root = TempDir::new();
+    let mut file = entry("bad-time.bin", EntryKind::File, b"fixture");
+    file.mtime_unix_secs = Some(u64::MAX);
+    assert!(default_test_files(root.path().to_str().unwrap(), &[file]).is_err());
+    assert!(!root.path().join("bad-time.bin").exists());
+}
+
+#[test]
 fn writes_nested_files_and_broken_symlinks_with_mtime() {
     let root = TempDir::new();
     let mut file = entry("nested/file.bin", EntryKind::File, b"fixture");
@@ -107,8 +116,8 @@ fn writes_nested_files_and_broken_symlinks_with_mtime() {
     let file_path = root.path().join("nested/file.bin");
     assert_eq!(fs::read(&file_path).unwrap(), b"fixture");
     assert_eq!(
-        filetime::FileTime::from_last_modification_time(&fs::metadata(file_path).unwrap()).unix_seconds(),
-        1_700_000_000
+        fs::metadata(file_path).unwrap().modified().unwrap(),
+        std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000)
     );
     #[cfg(unix)]
     assert_eq!(fs::read_link(root.path().join("broken-link")).unwrap(), PathBuf::from("missing-target"));

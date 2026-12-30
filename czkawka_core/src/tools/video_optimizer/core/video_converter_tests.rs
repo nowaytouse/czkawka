@@ -307,3 +307,52 @@ mv "$1.new" "$1"
     assert!(error.contains("Original video changed"), "{error}");
     assert_eq!(fs::read(input).unwrap(), b"replaced");
 }
+
+#[test]
+fn verifies_decoded_tracks_in_their_own_time_bases() {
+    let video = Stream {
+        codec_type: Some("video".into()),
+        start_pts: Some(0),
+        duration_ts: Some(24_576),
+        time_base: "1/12288".into(),
+        nb_frames: Some("48".into()),
+        nb_read_frames: Some("48".into()),
+        ..Stream::default()
+    };
+    let mut equivalent = video.clone();
+    equivalent.time_base = "1/90000".into();
+    equivalent.duration_ts = Some(180_000);
+    assert!(same_timing(&video, &equivalent, None));
+    let mut held = video.clone();
+    held.duration_ts = Some(36_864);
+    assert!(!same_timing(&held, &equivalent, None));
+    equivalent.start_pts = Some(1);
+    assert!(!same_timing(&video, &equivalent, None));
+    for frames in [12, 24, 30, 42] {
+        let mut broken = video.clone();
+        broken.nb_read_frames = Some(frames.to_string());
+        assert!(!same_timing(&broken, &broken, None));
+        assert!(!same_timing(&broken, &video, Some(12)));
+    }
+    let mut limited = video.clone();
+    limited.nb_frames = Some("24".into());
+    limited.nb_read_frames = Some("24".into());
+    assert!(same_timing(&video, &limited, Some(12)));
+    assert!(!same_timing(&video, &limited, None));
+    limited.duration_ts = None;
+    assert!(!same_timing(&limited, &limited, None));
+    let audio = Stream {
+        codec_type: Some("audio".into()),
+        codec_name: Some("aac".into()),
+        start_pts: Some(0),
+        duration_ts: Some(144_000),
+        time_base: "1/48000".into(),
+        nb_frames: Some("142".into()),
+        nb_read_frames: Some("141".into()),
+        ..Stream::default()
+    };
+    assert!(same_timing(&audio, &audio, Some(12)));
+    let mut short = audio.clone();
+    short.duration_ts = Some(96_000);
+    assert!(!same_timing(&audio, &short, Some(12)));
+}

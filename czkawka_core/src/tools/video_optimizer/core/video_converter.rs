@@ -20,7 +20,7 @@ use crate::{
         video_utils::VideoMetadata,
     },
     flc,
-    helpers::ffprobe::{FfProbe, ffprobe},
+    helpers::ffprobe::{FfProbe, Stream, ffprobe},
     tools::video_optimizer::{HardwareEncoder, VideoTranscodeEntry, VideoTranscodeFixParams},
 };
 
@@ -87,11 +87,12 @@ pub fn process_video(
     let temp_dir = TemporaryDirectory::create(source.parent().unwrap_or_else(|| Path::new(".")))?;
     let temp_output = temp_dir.0.join("output.mp4");
 
-    if let Some(ref cmd) = params.custom_ffmpeg_command {
+    let applied_fps = if let Some(ref cmd) = params.custom_ffmpeg_command {
         run_custom_command(cmd, video_path, &temp_output, stop_flag)?;
+        None
     } else {
-        run_standard_command(params, video_path, &temp_output, stop_flag)?;
-    }
+        run_standard_command(params, video_path, &temp_output, stop_flag)?
+    };
 
     if let Some(original) = &original {
         original.ensure_unchanged(source)?;
@@ -131,7 +132,12 @@ pub fn process_video(
     if !is_mp4(&output_probe) {
         return Err("Output is not a verified MP4 container".to_string());
     }
-    let comparison = compare_output(source, &output_probe);
+    let comparison = compare_output(source, &output_probe).and_then(|()| {
+        if original.is_some() {
+            verify_timing(source, &temp_output, applied_fps, stop_flag)?;
+        }
+        Ok(())
+    });
     if stop_flag.load(Ordering::Relaxed) {
         return Err(flc!("core_video_processing_stopped_by_user"));
     }
@@ -228,12 +234,102 @@ fn compare_output(source: &Path, converted: &FfProbe) -> Result<(), String> {
     Ok(())
 }
 
+// A successful encode can stop early on a truncated input. Count decoded
+// frames only for otherwise eligible overwrites, keeping cancellation active.
+fn decoded_probe(path: &Path, stop: &Arc<AtomicBool>) -> Result<FfProbe, String> {
+    let mut cmd = VideoTool::Ffprobe
+        .command()
+        .map_err(|e| format!("Cannot start ffprobe: {e}"))?;
+    cmd.args([
+        "-v",
+        "error",
+        "-count_frames",
+        "-show_format",
+        "-show_streams",
+        "-of",
+        "json",
+        "-i",
+    ])
+    .arg(path);
+    let output =
+        run_command_interruptible(cmd, stop).ok_or_else(|| flc!("core_video_processing_stopped_by_user"))??;
+    if !output.status.success() || !output.stderr.trim().is_empty() {
+        return Err(format!("Cannot fully decode {}", path.display()));
+    }
+    serde_json::from_str(&output.stdout).map_err(|e| format!("Cannot verify timing of {}: {e}", path.display()))
+}
+
+#[derive(PartialEq, Eq)]
+struct Timing {
+    start_us: i128,
+    end_us: i128,
+    samples: u64,
+    decoded: u64,
+}
+
+fn timing(stream: &Stream) -> Option<Timing> {
+    let (num, den) = stream.time_base.split_once('/')?;
+    let num = num.parse::<u32>().ok()?;
+    let den = den.parse::<u32>().ok()?;
+    let duration = stream.duration_ts?;
+    let start = stream.start_pts?;
+    let samples = stream.nb_frames.as_ref()?.parse::<u64>().ok()?;
+    let decoded = stream.nb_read_frames.as_ref()?.parse::<u64>().ok()?;
+    if num == 0 || den == 0 || duration <= 0 || samples == 0 || decoded == 0 {
+        return None;
+    }
+    // AAC priming can consume one packet before the first decoded frame.
+    if samples != decoded && !(stream.codec_name.as_deref() == Some("aac") && samples.checked_sub(1) == Some(decoded)) {
+        return None;
+    }
+    let micros = |ticks: i64| i128::from(ticks) * i128::from(num) * 1_000_000 / i128::from(den);
+    Some(Timing {
+        start_us: micros(start),
+        end_us: micros(start.checked_add(duration)?),
+        samples,
+        decoded,
+    })
+}
+
+fn same_timing(before: &Stream, after: &Stream, applied_fps: Option<u32>) -> bool {
+    let (Some(input), Some(output)) = (timing(before), timing(after)) else {
+        return false;
+    };
+    if input.start_us != output.start_us || input.end_us != output.end_us {
+        return false;
+    }
+    if before.codec_type.as_deref() == Some("video")
+        && let Some(fps) = applied_fps
+    {
+        let expected = (input.end_us - input.start_us).checked_mul(i128::from(fps));
+        return expected == Some(i128::from(output.decoded) * 1_000_000);
+    }
+    input == output
+}
+
+fn verify_timing(source: &Path, target: &Path, applied_fps: Option<u32>, stop: &Arc<AtomicBool>) -> Result<(), String> {
+    let original = decoded_probe(source, stop)?;
+    let converted = decoded_probe(target, stop)?;
+    let mut unmatched = converted.streams;
+    for stream in &original.streams {
+        if !matches!(stream.codec_type.as_deref(), Some("audio" | "video")) {
+            continue;
+        }
+        let index = unmatched
+            .iter()
+            .position(|candidate| matches_stream(stream, candidate) && same_timing(stream, candidate, applied_fps))
+            .ok_or_else(|| format!("Cannot verify timing or complete decode for stream {}", stream.index))?;
+        unmatched.remove(index);
+    }
+    Ok(())
+}
+
 fn run_standard_command(
     params: &VideoTranscodeFixParams,
     video_path: &str,
     temp_output: &Path,
     stop_flag: &Arc<AtomicBool>,
-) -> Result<(), String> {
+) -> Result<Option<u32>, String> {
     let mut command = VideoTool::Ffmpeg
         .command()
         .map_err(|error| flc!("core_failed_to_execute_ffmpeg", reason = error.to_string()))?;
@@ -294,11 +390,13 @@ fn run_standard_command(
     if let Some(nr_filter) = params.noise_reduction.to_ffmpeg_filter(params.noise_reduction_strength) {
         filters.push(nr_filter);
     }
+    let mut applied_fps = None;
     if let Some(max_fps) = params.max_fps {
         let exceeds_limit = source_metadata
             .as_ref()
             .is_none_or(|m| m.fps.is_none_or(|fps| fps > f64::from(max_fps)));
         if exceeds_limit {
+            applied_fps = Some(max_fps);
             filters.push(format!("fps={max_fps}"));
         }
     }
@@ -317,7 +415,8 @@ fn run_standard_command(
     command.arg("-c:a").arg("copy").arg("-y").arg(temp_output);
 
     let codec_label = hw_encoder_name.unwrap_or_else(|| params.codec.as_ffprobe_codec_name());
-    run_ffmpeg_command(command, video_path, codec_label, stop_flag, temp_output)
+    run_ffmpeg_command(command, video_path, codec_label, stop_flag, temp_output)?;
+    Ok(applied_fps)
 }
 
 fn run_custom_command(
